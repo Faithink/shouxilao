@@ -196,7 +196,9 @@ def _native_fetch_prices(code, start, end, adjust=""):
     """日线收盘价 → [(date, close)] 升序。adjust: ''=不复权(新浪为主,失败时用腾讯),'hfq'=后复权(仅腾讯)。"""
     if adjust == "" and kind(code) != "hk":
         try:
-            return _sina_prices(code, start, end)
+            out = _sina_prices(code, start, end)
+            if out:
+                return out
         except Exception:
             pass
     if adjust == "" and kind(code) != "a":
@@ -204,6 +206,10 @@ def _native_fetch_prices(code, start, end, adjust=""):
             return _em_prices(code, start, end)
         except Exception:
             pass
+    return _tencent_prices(code, start, end, adjust)
+
+
+def _tencent_prices(code, start, end, adjust=""):
     key = {"": "day", "hfq": "hfqday"}[adjust]
     sym, got, cur = _market(code), {}, start
     while cur <= end:
@@ -214,6 +220,23 @@ def _native_fetch_prices(code, start, end, adjust=""):
             got[r[0]] = float(r[2])
         cur = nxt + timedelta(days=1)
     return sorted((_date(k), v) for k, v in got.items())
+
+
+def retry_prices(code, start, end, min_date):
+    """Try alternate daily feeds when the first response is behind its market."""
+    market = kind(code)
+    sources = {"a": (_tencent_prices, _sina_prices),
+               "b": (_tencent_prices, _em_prices, _sina_prices),
+               "hk": (_tencent_prices, _em_prices)}[market]
+    prices = {}
+    for fetch in sources:
+        try:
+            prices.update((d, v) for d, v in fetch(code, start, end) if start <= d <= end)
+        except Exception:
+            continue
+        if prices and max(prices) >= min_date:
+            break
+    return sorted(prices.items())
 
 
 def fetch_etf_dividends(code):

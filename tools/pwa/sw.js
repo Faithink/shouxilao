@@ -1,7 +1,13 @@
 /* 网页版的离线缓存:页面本体和图片先用缓存(后台更新),数据快照优先取最新、断网时用上一次的 */
 const V="shouxi-pwa-__VER__";
-self.addEventListener("install",e=>{self.skipWaiting()});
-self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+self.addEventListener("message",e=>{if(e.data?.type==="SHOUXI_CACHE_VERSION"&&e.ports[0])e.ports[0].postMessage(V)});
+self.addEventListener("install",e=>{e.waitUntil((async()=>{
+  const c=await caches.open(V);
+  // Activate only after the complete application shell (including 2.0 resources) is available.
+  await c.addAll(["./","./index.html","./pwa.js","./ui.js","./ui.css","./manifest.webmanifest"].map(url=>new Request(new URL(url,self.location.href),{cache:"reload"})));
+  await self.skipWaiting();
+})())});
+self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith("shouxi-pwa-")&&k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener("fetch",e=>{
   const r=e.request; if(r.method!=="GET"||!r.url.startsWith(self.location.origin)) return;
   const isData=/\/data\//.test(r.url);

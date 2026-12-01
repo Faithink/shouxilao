@@ -23,6 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import datasrc
 import fetch_data
+from holdings_validation import normalize_holdings
 from paths import ACCESS, DATA, HOLDINGS, HOME, VERSION, WEB, ensure_home, load_json
 
 PORT_RANGE = range(8890, 8900)
@@ -122,14 +123,15 @@ OPEN_PATHS = {"/login", "/manifest.webmanifest", "/favicon.png", "/logo.png", "/
 LOGIN_HTML = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>收息佬 · 登录</title>
 <link rel="icon" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f3f5f8;font:16px -apple-system,"PingFang SC",sans-serif;color:#18202e}
-@media(prefers-color-scheme:dark){body{background:#0f1319;color:#e8ecf2}input{background:#171d26;color:#e8ecf2;border-color:#283140!important}.c{background:#171d26!important;border-color:#283140!important}}
-.c{width:min(340px,88vw);padding:28px 24px;background:#fff;border:1px solid #e6eaf0;border-radius:16px;text-align:center}
-img{width:84px;height:84px;border-radius:20px;border:1px solid #e6eaf0;background:#fff}h1{font-size:22px;margin:10px 0 2px}p{margin:0 0 18px;color:#667085;font-size:13px}
-input{width:100%;box-sizing:border-box;padding:12px;font-size:17px;border:1px solid #e6eaf0;border-radius:10px;text-align:center;letter-spacing:4px}
-button{margin-top:12px;width:100%;padding:12px;font-size:16px;border:0;border-radius:10px;background:#0f9d75;color:#fff;font-weight:600}.e{color:#d92d20;font-size:13px;margin-top:10px;min-height:18px}</style></head>
+<style>:root{color-scheme:light dark;--bg:#eee7d9;--card:#fffefa;--ink:#30291e;--mute:#7b705e;--line:#e9dec8;--gold:#785219;--on-gold:#fffefa;--bad:#cf5a4f}
+@media(prefers-color-scheme:dark){:root{--bg:#0a0e14;--card:#141c28;--ink:#e3e8f2;--mute:#8a94a8;--line:#242c3b;--gold:#c9a96e;--on-gold:#1b1405;--bad:#ef7f76}}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;background:var(--bg);font:16px/1.55 -apple-system,"PingFang SC",sans-serif;color:var(--ink)}
+.c{width:min(380px,calc(100vw - 32px));padding:28px 24px;background:var(--card);border:1px solid var(--line);border-radius:20px;text-align:center}
+img{width:76px;height:76px;border-radius:16px;background:var(--card)}h1{font-size:22px;margin:12px 0 4px}p{margin:0 0 20px;color:var(--mute);font-size:13px}
+input{width:100%;padding:12px;font:inherit;font-size:17px;border:1px solid var(--line);border-radius:10px;text-align:center;letter-spacing:4px;background:var(--card);color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}button{margin-top:12px;width:100%;padding:12px;font:inherit;border:0;border-radius:10px;background:var(--gold);color:var(--on-gold);font-weight:600;cursor:pointer}.e{color:var(--bad);font-size:13px;margin-top:10px;min-height:18px}</style></head>
 <body><form class="c" method="post" action="/login"><img src="/logo.png" alt=""><h1>收息佬</h1><p>股息攒得好,退休晚不了</p>
-<input type="password" name="passcode" placeholder="访问密码" autofocus autocomplete="current-password"><button>进入</button><div class="e">__ERR__</div></form></body></html>"""
+<input type="password" name="passcode" aria-label="访问密码" placeholder="访问密码" autofocus autocomplete="current-password"><button>进入</button><div class="e" role="alert">__ERR__</div></form></body></html>"""
 
 
 def valid_code(code):
@@ -301,7 +303,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"code": code, "name": name, "market": datasrc.kind(code), "ccy": datasrc.ccy_of(code),
                                "exists": code in stock_codes()})
         if path == "/api/holdings":
-            return self._json(read_json(HOLDINGS, {"settings": {"capital": 0, "maxPct": 15}, "lots": []}))
+            return self._json(read_json(HOLDINGS, {"settings": {}, "lots": []}))
         if path == "/api/backups":
             return self._json(list_backups())
         if path == "/api/missing":      # 已写入 stocks.csv 但没有数据(下载失败)的股票
@@ -315,7 +317,7 @@ class Handler(BaseHTTPRequestHandler):
             s["running"] = bool(t and t.is_alive())
             return self._json(s)
         if path == "/api/version":
-            return self._json({"version": VERSION, "sandbox": bool(os.environ.get("SHOUXI_HOME")) and Path(HOME).resolve() != Path(__file__).resolve().parent})
+            return self._json({"version": VERSION, "sandbox": bool(os.environ.get("SHOUXI_HOME")) and not os.environ.get("SHOUXI_PERSONAL") and Path(HOME).resolve() != Path(__file__).resolve().parent})
         if path == "/api/update":
             force = "force" in urllib.parse.parse_qs(url.query)
             return self._json(check_update(force))
@@ -404,23 +406,29 @@ class Handler(BaseHTTPRequestHandler):
             f = BACKUP_DIR / name
             if not _BK_NAME.match(name) or not f.exists():
                 return self._json({"error": "没有这份备份"}, 404)
-            data = read_json(f, None)
-            if not isinstance(data, dict):
+            try:
+                data = normalize_holdings(read_json(f, None))
+            except ValueError:
                 return self._json({"error": "备份文件损坏"}, 400)
             with _lock:
+                tmp = HOLDINGS.with_suffix(".json.tmp")
+                tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
                 if HOLDINGS.exists():
                     shutil.copyfile(HOLDINGS, HOLDINGS.with_suffix(".json.bak"))     # 恢复前的当前持仓也留一份
-                shutil.copyfile(f, HOLDINGS)
+                os.replace(tmp, HOLDINGS)
             return self._json({"ok": True})
         if path == "/api/refresh":
             t = _refresh["t"]
             if t and t.is_alive():
                 return self._json({"started": False, "msg": "已在刷新中"})
             try:
-                mode = (json.loads(self._body() or b"{}") or {}).get("mode")
+                body = json.loads(self._body() or b"{}") or {}
+                mode = body.get("mode")
+                if mode == "quick" and body.get("staleOnly") is True:
+                    mode = "stale"
             except (ValueError, AttributeError):
                 mode = None
-            mode = "quick" if mode == "quick" else "full"
+            mode = mode if mode in ("quick", "stale") else "full"
             _refresh["t"] = threading.Thread(target=lambda: fetch_data.run(log=lambda s: None, mode=mode), daemon=True)
             _refresh["t"].start()
             return self._json({"started": True, "mode": mode})
@@ -463,10 +471,10 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.loads(self._body())
             except ValueError:
                 return self._json({"error": "bad json"}, 400)
-            # 结构校验:必须是对象,买入/卖出记录必须是列表,否则前端读到会整页出错
-            if (not isinstance(body, dict) or not isinstance(body.get("lots", []), list)
-                    or not isinstance(body.get("sells", []), list) or not isinstance(body.get("divs", []), list)
-                    or not isinstance(body.get("settings", {}), dict)):
+            # Older backups may omit settings/sells/divs. Normalize before the atomic write.
+            try:
+                body = normalize_holdings(body)
+            except ValueError:
                 return self._json({"error": "持仓数据格式不对"}, 400)
             with _lock:
                 HOLDINGS.parent.mkdir(parents=True, exist_ok=True)

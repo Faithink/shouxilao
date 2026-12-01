@@ -297,7 +297,7 @@ def compute_tech(dates, vals):
 
 
 # ------------------------------------------------------------------ 日线缓存(不复权收盘价历史不会变,只需增量补最近几天)
-def load_prices(code, start, today):
+def load_prices(code, start, today, min_date=None):
     cdir = DATA / "cache"
     cdir.mkdir(parents=True, exist_ok=True)
     path = cdir / f"{code}.json"
@@ -310,8 +310,9 @@ def load_prices(code, start, today):
             have = {}
     fetch_from = max(start, max(have) - timedelta(days=20)) if have else start
     try:
-        for d, v in datasrc.fetch_prices(code, fetch_from, today, ""):
-            have[d] = v
+        prices = (datasrc.retry_prices(code, fetch_from, today, min_date) if min_date
+                  else datasrc.fetch_prices(code, fetch_from, today, ""))
+        have.update((d, v) for d, v in prices if fetch_from <= d <= today)
     except Exception:
         if not have:
             raise            # 没有缓存又取不到,才算失败;有缓存就先用旧数据
@@ -321,14 +322,14 @@ def load_prices(code, start, today):
 
 
 # ------------------------------------------------------------------ 单只股票
-def compute(code, name, industry, today):
+def compute(code, name, industry, today, min_date=None):
     is_etf = industry == "ETF"
     mk = datasrc.kind(code)                 # a / b / hk
     rolling = is_etf or mk != "a"           # ETF、B 股、港股没有统一财年:分红基准用「最近 365 天已除息的分红合计」
     ccy = datasrc.ccy_of(code)
     div = datasrc.fetch_etf_dividends(code) if is_etf else datasrc.fetch_dividends(code)
     start = add_years(today, -(YEARS + 1))
-    raw = load_prices(code, start, today)
+    raw = load_prices(code, start, today, min_date=min_date)
     lim10 = add_years(today, -YEARS)
     series = [(d, v) for d, v in raw if d >= lim10]
     if not series:
@@ -622,11 +623,18 @@ def compute(code, name, industry, today):
     }
 
 
+def market_price_dates(stocks):
+    latest = {}
+    for stock in stocks:
+        if stock.get("date"):
+            market = datasrc.kind(stock["code"])
+            latest[market] = max(latest.get(market, ""), stock["date"])
+    return latest
+
+
 def run(only=None, log=print, mode="full"):
-    """刷新股票池(only=代码集合时只刷新这些)。进度写到 status.json。
-    mode="full":分红、财务、价格全部重新联网取;mode="quick":只联网更新价格,分红和财务用 7 天内的本地缓存(快很多)。
-    刷新完一遍后,价格日期落后的股票(接口限流、断连造成的)等一会儿再补刷一轮。"""
-    datasrc.SLOW_TTL = 7 * 86400 if mode == "quick" else 0
+    """Refresh the pool, then retry quotes behind their own market."""
+    datasrc.SLOW_TTL = 0 if mode == "full" else 7 * 86400
     today = get_today()
     only = set(only or [])
     DATA.mkdir(parents=True, exist_ok=True)
@@ -635,32 +643,61 @@ def run(only=None, log=print, mode="full"):
     pool_file = DATA / "pool.json"
     old = {s["code"]: s for s in (load_json(pool_file, {}) or {}).get("stocks", [])}
     todo = [r for r in rows if not only or r["code"] in only]
-    result, errors = dict(old), {}
+    result = {r["code"]: old[r["code"]] for r in rows if r["code"] in old}
+    errors = {}
+
+    def price_target(row, dates):
+        target = dates.get(datasrc.kind(row["code"]))
+        return date.fromisoformat(target) if target else None
+
+    def behind(row, dates):
+        target = price_target(row, dates)
+        quote = result.get(row["code"], {}).get("date")
+        return not quote or bool(target and quote < target.isoformat())
+
+    def refresh(row, min_date=None):
+        code = row["code"]
+        try:
+            result[code] = compute(code, row["name"], row["industry"], today, min_date=min_date)
+            errors.pop(code, None)
+        except Exception as exc:
+            errors[code] = str(exc)[:120]
+            log(f"{code} FAIL {exc}")
+
+    latest = market_price_dates(result.values())
+    if mode == "stale":
+        todo = [r for r in todo if behind(r, latest)]
+        if not todo:
+            return errors
     for i, r in enumerate(todo, 1):
         write_status(running=True, done=i - 1, total=len(todo), current=r["name"], errors=errors)
-        try:
-            result[r["code"]] = compute(r["code"], r["name"], r["industry"], today)
-            log(f"[{i}/{len(todo)}] {r['code']} {r['name']} ok")
-        except Exception as e:
-            errors[r["code"]] = str(e)[:120]
-            log(f"[{i}/{len(todo)}] {r['code']} {r['name']} FAIL {e}")
-    # 补刷:接口限流/断连时,个别股票会沿用旧价格。刷新一遍后,把价格日期明显落后的挑出来,歇一会儿再取一次
-    dates = sorted(v.get("date") or "" for v in result.values())
-    latest = dates[-1] if dates else ""
-    if latest:
-        lim = (date.fromisoformat(latest) - timedelta(days=3)).isoformat()
-        stale = [r for r in todo if (result.get(r["code"], {}).get("date") or "") < lim]
-        if stale and len(stale) <= 80:
-            log(f"补刷 {len(stale)} 只价格落后的股票,先歇 40 秒")
-            write_status(running=True, done=len(todo), total=len(todo), current="补刷落后的股票", errors=errors)
-            time.sleep(40)
-            for r in stale:
-                try:
-                    result[r["code"]] = compute(r["code"], r["name"], r["industry"], today)
-                    errors.pop(r["code"], None)
-                    log(f"补刷 {r['code']} {r['name']} ok")
-                except Exception as e:
-                    errors[r["code"]] = str(e)[:120]
+        refresh(r, price_target(r, latest) if mode == "stale" else None)
+
+    if mode != "stale":
+        latest = market_price_dates(result.values())
+        # If an entire market is late, probe an alternate feed once before
+        # treating its observed session as stale (it may be a market holiday).
+        china_now = datetime.now(timezone(timedelta(hours=8)))
+        expected = today if china_now.hour >= 18 or today != china_now.date() else today - timedelta(days=1)
+        while expected.weekday() >= 5:
+            expected -= timedelta(days=1)
+        datasrc.SLOW_TTL = 7 * 86400
+        probed = set()
+        for market, quote in latest.items():
+            if quote >= expected.isoformat():
+                continue
+            row = next((r for r in todo if datasrc.kind(r["code"]) == market
+                        and result.get(r["code"], {}).get("date") == quote), None)
+            if row:
+                probed.add(row["code"])
+                refresh(row, expected)
+        latest = market_price_dates(result.values())
+        retry = [r for r in todo if r["code"] not in probed and (behind(r, latest) or r["code"] in errors)]
+        if retry:
+            # The slow data was just fetched. Only the daily quote needs another source.
+            for i, r in enumerate(retry, 1):
+                write_status(running=True, done=i - 1, total=len(retry), current="补刷 " + r["name"], errors=errors)
+                refresh(r, price_target(r, latest))
     order = [r["code"] for r in rows]
     stocks = [result[c] for c in order if c in result]
     pool_file.write_text(json.dumps({"updated": datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M"), "stocks": stocks},

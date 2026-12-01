@@ -5,8 +5,14 @@
   const base=location.pathname.replace(/[^/]*$/,""), real=window.fetch.bind(window), KEY="shouxi-holdings", BK="shouxi-bk-";
   const J=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{"Content-Type":"application/json"}});
   const EMPTY={settings:{},lots:[],sells:[],divs:[]};
-  const lget=k=>{try{return localStorage.getItem(k)}catch(e){return null}}, lset=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-  const loadH=()=>{const v=lget(KEY); if(v){try{return JSON.parse(v)}catch(e){}} return EMPTY};
+  const lget=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lset=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
+  const storeError=()=>J({error:"浏览器无法保存数据，请先导出备份，再检查存储空间或浏览器权限。"},507);
+  const normalize=v=>typeof normalizeBackup==="function"?normalizeBackup(v):v;
+  const loadH=()=>{
+    let v;try{v=localStorage.getItem(KEY)}catch(e){return J({error:"浏览器暂时无法读取持仓，请检查存储权限后重试。"},507)}
+    if(v===null)return J(EMPTY);
+    try{return J(normalize(JSON.parse(v)))}catch(e){return J({error:"浏览器里的持仓数据无法解析，原数据已保留。请先导出原始数据，再检查备份。"},422)}
+  };
   const keys=()=>{const r=[]; try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i); if(k&&k.startsWith(BK)) r.push(k)}}catch(e){} return r.sort()};
   const day=()=>{const d=new Date(), z=x=>String(x).padStart(2,"0"); return d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())};
   const roll=txt=>{lset(BK+day(),txt); keys().slice(0,-7).forEach(k=>{try{localStorage.removeItem(k)}catch(e){}})};   // 每天一份,留最近 7 天
@@ -18,8 +24,12 @@
     if(p==="/api/pool") return real(base+"data/pool.json",{cache:"no-cache"});
     if(p.startsWith("/api/stock/")) return real(base+"data/stocks/"+p.split("/").pop()+".json",{cache:"no-cache"});
     if(p==="/api/holdings"){
-      if(m==="PUT"){const t=typeof o.body==="string"?o.body:""; try{JSON.parse(t)}catch(e){return J({error:"格式不对"},400)} lset(KEY,t); roll(t); return J({ok:true})}
-      return J(loadH());
+      if(m==="PUT"){
+        let t;try{t=JSON.stringify(normalize(JSON.parse(typeof o.body==="string"?o.body:"")))}catch(e){return J({error:"格式不对"},400)}
+        if(!lset(KEY,t))return storeError();
+        roll(t);return J({ok:true});
+      }
+      return loadH();
     }
     if(p==="/api/backups"){
       return J(keys().reverse().map(k=>{let d={};try{d=JSON.parse(lget(k))}catch(e){} const s=k.slice(BK.length);
@@ -27,7 +37,10 @@
     }
     if(p==="/api/backups/restore"&&m==="POST"){
       let name=""; try{name=JSON.parse(o.body).name}catch(e){} const s=(name.match(/^holdings-(\d{8})\.json$/)||[])[1]; const v=s&&lget(BK+s);
-      if(!v) return J({error:"没有这份备份"},404); lset(KEY+".bak",lget(KEY)||""); lset(KEY,v); return J({ok:true});
+      if(!v)return J({error:"没有这份备份"},404);
+      let t;try{t=JSON.stringify(normalize(JSON.parse(v)))}catch(e){return J({error:"备份文件损坏"},400)}
+      if(!lset(KEY+".bak",lget(KEY)||"")||!lset(KEY,t))return storeError();
+      return J({ok:true});
     }
     if(p==="/api/status") return J({running:false,done:0,total:0,errors:{}});
     if(p==="/api/version") return ver();

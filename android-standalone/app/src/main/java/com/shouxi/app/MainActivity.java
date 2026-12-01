@@ -306,6 +306,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) web.goBack(); else super.onBackPressed();
+        // Let the current dialog/search consume Back before leaving the page.
+        web.evaluateJavascript("Boolean(window.ShouxiUI && window.ShouxiUI.back())", handled -> {
+            if ("true".equals(handled)) return;
+            if (web.canGoBack()) web.goBack(); else MainActivity.super.onBackPressed();
+        });
     }
 }

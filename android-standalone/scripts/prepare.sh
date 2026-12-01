@@ -4,7 +4,7 @@ set -e
 R="$(cd "$(dirname "$0")/../.." && pwd)"
 A="$R/android-standalone/app/src/main"
 mkdir -p "$A/python"
-cp "$R/app.py" "$R/paths.py" "$R/datasrc.py" "$R/fetch_data.py" "$A/python/"
+cp "$R/app.py" "$R/paths.py" "$R/datasrc.py" "$R/fetch_data.py" "$R/holdings_validation.py" "$A/python/"
 rm -rf "$A/assets/app"; mkdir -p "$A/assets/app/seed/data"
 cp -R "$R/web" "$A/assets/app/web"
 cp "$R/VERSION" "$A/assets/app/VERSION"

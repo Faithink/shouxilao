@@ -35,3 +35,9 @@ holdings.json.bak
 *.log
 data/*.log
 backups/
+# Isolated review fixtures and generated artifacts; never personal/published data.
+.review/
+.work/
+data/
+site-app/
+设计提案/

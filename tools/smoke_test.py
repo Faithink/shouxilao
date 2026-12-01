@@ -13,29 +13,14 @@ import threading
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
-if len(sys.argv) < 2:
-    sys.exit("必须显式给出测试服务地址(例如 http://127.0.0.1:8897),不再默认连 8890。见文件头用法。")
-BASE = sys.argv[1].rstrip("/")
+from review_guard import UnsafeReviewTarget, require_sandbox
+
+try:
+    BASE = require_sandbox(sys.argv[1] if len(sys.argv) == 2 else None)
+except UnsafeReviewTarget as exc:
+    sys.exit(str(exc))
 U = urllib.parse.urlparse(BASE)
 fails, passed = [], 0
-
-
-def _guard():
-    """本测试会覆盖持仓并改访问密码:只允许对用 SHOUXI_HOME 指向独立目录起的服务运行,否则直接退出,什么都不写。"""
-    if U.port == 8890:
-        sys.exit("拒绝:8890 是开发服务,可能连着你的真实数据。请用独立目录和端口起测试服务。")
-    try:
-        c = http.client.HTTPConnection(U.hostname, U.port, timeout=10)
-        c.request("GET", "/api/version")
-        ok = json.loads(c.getresponse().read().decode("utf-8")).get("sandbox") is True
-        c.close()
-    except Exception as e:
-        sys.exit(f"拒绝:连不上测试服务({e})")
-    if not ok:
-        sys.exit("拒绝:该服务不是用独立 SHOUXI_HOME 起的(或是旧版本,没有 sandbox 标记)。什么都没有写入。")
-
-
-_guard()
 
 
 def req(method, path, body=None, headers=None, raw=False):
@@ -91,7 +76,7 @@ for p in ("/favicon.png", "/logo.png", "/logo-sm.png", "/logo-sm@2x.png", "/logo
 s, h, d = req("GET", "/api/pool")
 pool = js(d)
 stocks = pool["stocks"]
-check("股票池非空", len(stocks) > 100, len(stocks))
+check("股票池非空（合成夹具无需100只）", bool(stocks), len(stocks))
 check("股票池带拼音", all("py" in x and "pyfull" in x for x in stocks))
 
 
@@ -129,7 +114,7 @@ for path in ("/..%2f..%2fapp.py", "/%2e%2e/app.py", "/..%5capp.py", "//etc/passw
         check("异常路径不崩溃 " + path[:20], False, e)
 
 # ---------- 持仓读写 ----------
-good = {"settings": {"capital": 100000, "maxPct": 15, "favorites": ["600941"]}, "lots": [{"id": "t1", "code": "600941", "date": "2025-01-02", "price": 90, "shares": 100}], "sells": []}
+good = {"settings": {"capital": 100000, "maxPct": 15, "favorites": ["600941"]}, "lots": [{"id": "t1", "code": "600941", "date": "2025-01-02", "price": 90.0, "shares": 100.0}], "sells": [], "divs": []}
 s, h, d = req("PUT", "/api/holdings", good)
 check("保存持仓", s == 200, d[:80])
 s, h, d = req("GET", "/api/holdings")
@@ -153,7 +138,7 @@ finally:
 req("PUT", "/api/holdings", {"settings": {"capital": 0, "maxPct": 15}, "lots": []})
 
 # ---------- 自动备份、实收分红 ----------
-s, h, d = req("PUT", "/api/holdings", {**good, "divs": [{"id": "d1", "code": "600941", "date": "2025-07-10", "amount": 100}]})
+s, h, d = req("PUT", "/api/holdings", {**good, "divs": [{"id": "d1", "code": "600941", "date": "2025-07-10", "ex": "2025-07-10", "amount": 100}]})
 check("保存带实收分红的持仓", s == 200, d[:60])
 s, h, d = req("PUT", "/api/holdings", {**good, "divs": "x"})
 check("拒绝 divs 不是列表", s == 400, s)

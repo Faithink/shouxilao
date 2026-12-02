@@ -122,7 +122,8 @@ tr:last-child td{border-bottom:0}
 .faq h3{margin:0 0 4px;font-size:15px}
 .faq p{margin:0;font-size:13.5px;color:var(--mute)}
 .foot{margin-top:20px;text-align:center;font-size:12px;color:var(--mute)}
-@media(max-width:640px){.kpis{grid-template-columns:1fr}.lights{grid-template-columns:1fr}h1{font-size:21px}}
+.top .btn{white-space:nowrap;flex-shrink:0}
+@media(max-width:640px){.kpis{grid-template-columns:1fr}.lights{grid-template-columns:1fr}h1{font-size:21px}.top .btn{padding:8px 12px;font-size:13px}}
 """
 
 

@@ -1795,7 +1795,7 @@ async function importBackupData(rawObj,after,{merge=false,review=false,scene="ap
     restoreHoldings(state.holdings,{...j,settings:keepSettings||{}});
   }
   const feedback=$("#bk-msg");if(feedback)feedback.textContent=merge?"正在追加导入…":"正在导入持仓…";
-  try{await saveHoldings();await load({keepHoldings:true});if(token===state.routeToken)after&&after();else render();notice(merge?`已追加 ${j.lots.length} 笔买入、${j.sells.length} 笔卖出${skippedDup?`（已跳过 ${skippedDup} 笔重复）`:""}`:`导入成功（共 ${j.lots.length} 笔买入、${j.sells.length} 笔卖出）`)}
+  try{await saveHoldings();await load({keepHoldings:true});if(token===state.routeToken){if(after)await after()}else await render();notice(merge?`已追加 ${j.lots.length} 笔买入、${j.sells.length} 笔卖出${skippedDup?`（已跳过 ${skippedDup} 笔重复）`:""}`:`导入成功（共 ${j.lots.length} 笔买入、${j.sells.length} 笔卖出）`)}
   catch(x){restoreHoldings(state.holdings,original);notice("导入失败，请稍后再试")}
 }
 async function importBackupFile(f,after,opts={}){

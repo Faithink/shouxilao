@@ -1842,25 +1842,24 @@ function openAiImportGuide(after,{scene="append"}={}){
   let merge=scene==="append"&&hasExisting;
   const title=scene==="first"?"批量导入持仓":scene==="settings"?"批量导入（迁移 / 恢复）":"批量导入交易";
   const lead=scene==="first"
-    ?"借助豆包、DeepSeek 或 ChatGPT 等外部 AI，3 步把券商截图转成持仓，核对后一键导入："
+    ?"借助豆包 / DeepSeek 等外部 AI，3 步把券商截图转成持仓，核对后入库："
     :scene==="settings"
-    ?"借助外部 AI 将券商截图转成 JSON 批量迁入，导入前会先展示核对清单（不影响个人设置）："
-    :"借助外部 AI 将券商截图转成 JSON 批量追加，自动比对股票池与重复记录，核对后入库：";
+    ?"借助外部 AI 批量迁入持仓，下一步逐条核对确认（不影响个人设置）："
+    :"借助外部 AI 批量追加交易，自动核对股票池与重复记录：";
   const modeSwitch=hasExisting?`<div class="sx-ai-mode"><span class="sub">导入方式</span><div class="seg" id="sx-ai-seg"><button type="button" data-m="merge" class="${merge?"on":""}">追加到现有持仓</button><button type="button" data-m="replace" class="${merge?"":"on"}">覆盖全部持仓</button></div></div>`:"";
   const w=document.createElement("div"); w.className="mask";
   w.innerHTML=`<div class="dlg sx-ai-dlg" role="dialog" aria-label="${title}">
     <h3>${title}</h3>
-    <p class="sub" style="margin:0 0 12px">${lead}</p>
+    <p class="sub sx-ai-lead">${lead}</p>
     ${modeSwitch}
     <ol class="sx-ai-steps">
-      <li><b>截取券商记录</b>：截取券商 App 里的「持仓汇总」或「历史成交/委托」截图。</li>
-      <li><b>复制提示词发给 AI</b>：把截图和提示词一起发给豆包、DeepSeek、ChatGPT 或千问，获取纯 JSON。
+      <li><b>截取记录</b>：券商 App「持仓汇总」或「历史成交/委托」截图。</li>
+      <li><b>发给 AI 转换</b>：截图 + 提示词发给豆包 / DeepSeek / ChatGPT。
         <div class="sx-ai-copy-row"><button type="button" class="btn sm primary" id="sx-ai-copy">一键复制 AI 提示词</button><span class="sub" id="sx-ai-cmsg"></span></div>
       </li>
-      <li><b>粘贴 JSON 进入核对</b>：粘贴 AI 返回的 JSON（或选择 .json 文件），下一步可逐条核对后再确认导入。</li>
+      <li><b>粘贴或选文件</b>：填入下方后进入核对清单，勾选确认再保存。</li>
     </ol>
-    <textarea id="sx-ai-json" class="sx-ai-ta" rows="4" placeholder='直接粘贴 AI 生成的 JSON 内容（以 { 开头 } 结尾）…' spellcheck="false"></textarea>
-    <p class="note" style="margin:6px 0 0">下一步将自动核对股票池、排查疑似重复与异常价格，由你勾选确认后再保存。</p>
+    <textarea id="sx-ai-json" class="sx-ai-ta" rows="2" placeholder='粘贴 AI 返回的 JSON（以 { 开头 } 结尾）…' spellcheck="false"></textarea>
     <div class="acts">
       <button type="button" class="btn" data-x="0">关闭</button>
       <button type="button" class="btn" id="sx-ai-file">选 JSON 文件</button>

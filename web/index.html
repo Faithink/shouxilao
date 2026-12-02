@@ -9,7 +9,15 @@
 <meta name="apple-mobile-web-app-title" content="收息佬">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="/manifest.webmanifest">
-<title>收息佬 · 股息攒得好，退休晚不了</title>
+<title>收息佬 · 红利股息率计算器、公司体检与持仓工具</title>
+<meta name="description" content="收息佬专注红利投资研究，覆盖 A 股、B 股、港股与红利 ETF，提供股息率与买入参考价测算、公司体检五项评级、含息持仓与红利税计算、分红日历及红利入门课堂。易用无广告，数据不上传。">
+<meta name="keywords" content="收息佬,红利投资,股息率计算器,高股息股票池,红利ETF,公司体检,红利税计算,分红日历,A股分红,港股高息股">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="收息佬">
+<meta property="og:title" content="收息佬 · 股息攒得好，退休晚不了">
+<meta property="og:description" content="覆盖 A 股、B 股、港股与红利 ETF 的红利研究与持仓工具：看股息率、算买入价、做公司体检、记含息收益。易用无广告，数据不上传。">
+<meta property="og:image" content="/icon-512.png">
+<meta name="twitter:card" content="summary">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#f4f2ed" media="(prefers-color-scheme: light)">
@@ -3239,10 +3247,11 @@ function renderSettings(){
 function syncNav(){document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===state.tab))}
 function render(){
   syncNav();
-  if(state.tab==="hold") return renderHold();
-  if(state.tab==="settings") return renderSettings();
-  if(state.tab==="learn") return renderLearn();
-  if(state.detail) return getStock(state.detail).then(renderDetail);
+  if(state.tab==="hold"){document.title="持仓与分红日历 · 收息佬";return renderHold()}
+  if(state.tab==="settings"){document.title="设置 · 收息佬";return renderSettings()}
+  if(state.tab==="learn"){document.title="红利投资入门课堂 · 收息佬";return renderLearn()}
+  if(state.detail) return getStock(state.detail).then(d=>{if(d)document.title=`${d.name} (${d.code}) 股息率与公司体检 · 收息佬`;return renderDetail(d)});
+  document.title="收息佬 · 红利股息率计算器、公司体检与持仓工具";
   renderPool();
 }
 window.addEventListener("scroll",()=>{const b=document.querySelector("#totop"); if(b) b.classList.toggle("show",scrollY>520)},{passive:true});

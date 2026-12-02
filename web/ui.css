@@ -4914,3 +4914,14 @@ textarea,
 .sx-cr-item b {
   font-weight: 600;
 }
+
+/* 股票池风险提醒：单行关键词防折行撑高 */
+.sx-risk {
+  max-width: 100%;
+}
+.sx-risk-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

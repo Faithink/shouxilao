@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <script>try{var __t=localStorage.getItem("theme");if(__t==="dark"||__t==="light")document.documentElement.dataset.theme=__t}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="google-site-verification" content="zBLeGrUnUHPBvziV3nDpMcl-xeocOmZtUlIPZQwB-O8">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="收息佬">
@@ -1090,14 +1091,23 @@ function showGuide(startAt){
   draw(); document.addEventListener("keydown",kd); document.body.appendChild(w);ShouxiUI.enhance();
 }
 const dropLabel=v=>v<.1?"<0.1%":v<1?v.toFixed(1)+"%":Math.round(v)+"%";
-function poolRiskReasons(s){
-  return [distrust(s)?"股价已大跌，先看盈利":"",isRich(s)?"股息率低于自身近 5 年中位数":"",unconf(s).length?"低位待确认："+unconf(s).join("、"):"",ORDER[s.status]<=1&&fakeDiv(s)?`分红率 ${Math.round(poOf(s)*100)}%，高股息难持续`:"",ORDER[s.status]<=1&&qRedShow(s).length?"体检红灯："+qRedShow(s).join("、"):""].filter(Boolean);
+function poolRiskEntries(s){
+  const list=[], uc=unconf(s), low=ORDER[s.status]<=1, fake=low&&fakeDiv(s), reds=low?qRedShow(s):[];
+  if(fake){const p=Math.round(poOf(s)*100); list.push({tag:`分红率${p}%`,detail:`分红率 ${p}%（分的比赚的多，高股息难持续）`})}
+  if(reds.length){list.push({tag:reds.length>1?`体检${reds.length}红灯`:`${reds[0].slice(0,2)}红灯`,detail:`体检红灯：${reds.join("、")}（建议看详情财报）`})}
+  if(distrust(s)){list.push({tag:"股价大跌",detail:"股价跌幅较大，先核查盈利是否恶化"})}
+  if(isRich(s)||uc.includes("自身历史不算便宜")){list.push({tag:"低于5年中位数",detail:"股息率低于自身近 5 年中位数（相对历史不算便宜）"})}
+  if(uc.includes("利差不足")){list.push({tag:"利差偏低",detail:"股息率相对国债利差不足 2.75 个百分点"})}
+  if(uc.includes("分红持续性需核查")&&!fake){list.push({tag:"分红需核查",detail:"个股存在额外风险项，分红持续性需核查"})}
+  return list;
 }
+function poolRiskReasons(s){ return poolRiskEntries(s).map(x=>x.detail); }
 function poolRiskSummary(s){
-  const reasons=poolRiskReasons(s); if(!reasons.length)return "";
-  const label=unconf(s).length?"低位待确认":fakeDiv(s)?"分红难持续":qRedShow(s).length?"体检红灯":"股息率提醒";
-  const items=reasons.map(t=>`<div class="sx-risk-item">${ShouxiUI.escape(t)}</div>`).join("");
-  return `<div class="sx-risk-wrap"><button type="button" class="sx-risk" data-risk="${s.code}" aria-expanded="false" aria-label="${ShouxiUI.escape(s.name)}，${reasons.length} 项风险提醒，点击展开或收起">${ShouxiUI.icon("alert")}<span>${label}</span><span class="sx-risk-count">${reasons.length}项</span><span class="sx-risk-chev">${ShouxiUI.icon("chevron")}</span></button><div class="sx-risk-inline" hidden>${items}</div></div>`;
+  const entries=poolRiskEntries(s); if(!entries.length)return "";
+  const label=entries.slice(0,2).map(x=>x.tag).join(" · ");
+  const countHtml=entries.length>1?`<span class="sx-risk-count">${entries.length}项</span>`:"";
+  const items=entries.map(x=>`<div class="sx-risk-item">${ShouxiUI.escape(x.detail)}</div>`).join("");
+  return `<div class="sx-risk-wrap"><button type="button" class="sx-risk" data-risk="${s.code}" aria-expanded="false" aria-label="${ShouxiUI.escape(s.name)}，${entries.length} 项风险提醒，点击展开或收起">${ShouxiUI.icon("alert")}<span class="sx-risk-label">${ShouxiUI.escape(label)}</span>${countHtml}<span class="sx-risk-chev">${ShouxiUI.icon("chevron")}</span></button><div class="sx-risk-inline" hidden>${items}</div></div>`;
 }
 function togglePoolRisk(btn){
   const wrap=btn.closest(".sx-risk-wrap"), panel=wrap?.querySelector(".sx-risk-inline");

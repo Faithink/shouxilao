@@ -18,10 +18,11 @@ jobs:
         run: |
           pip install pypinyin segno playwright
           playwright install --with-deps chromium
-      - name: Syntax checks
+      - name: Syntax and data completeness checks
         run: |
-          python -m py_compile app.py datasrc.py fetch_data.py paths.py passcode.py
+          python -m py_compile app.py datasrc.py fetch_data.py holdings_validation.py paths.py passcode.py
           python tools/check_js.py
+          python -c "import csv, pathlib, sys; codes={r['code'].strip() for r in csv.DictReader(open('stocks.csv', encoding='utf-8')) if r.get('code')}; missing=sorted(c for c in codes if not pathlib.Path(f'data/stocks/{c}.json').exists()); sys.exit(f'Missing stock detail files in repo: {missing}') if missing else print(f'Data completeness OK: {len(codes)} stocks')"
       - name: Start the server on a throw-away data directory
         run: |
           mkdir -p "$RUNNER_TEMP/home"

@@ -1581,7 +1581,21 @@ function normalizeBackup(value){
 async function importBackupFile(f,after){
   if(holdingsPending||holdingsRestoring)return notice("请等当前保存或恢复完成后再恢复备份。");
   let j;try{j=normalizeBackup(JSON.parse(await f.text()))}catch(x){return notice("这不是有效的收息佬持仓备份文件，当前数据未改动")}
-  if(!(await askConfirm(`用备份覆盖当前数据？备份里有 ${j.lots.length} 笔买入、${j.sells.length} 笔卖出。`,"覆盖")))return;
+  const poolSet=new Set((state.pool?.stocks||[]).map(s=>s.code));
+  const unknown=[...new Set([...j.lots,...j.sells,...j.divs].map(r=>r.code).filter(c=>!poolSet.has(c)))];
+  if(unknown.length){
+    const filtered={...j,lots:j.lots.filter(r=>poolSet.has(r.code)),sells:j.sells.filter(r=>poolSet.has(r.code)),divs:j.divs.filter(r=>poolSet.has(r.code))};
+    if(!filtered.lots.length&&!filtered.sells.length&&!filtered.divs.length){
+      return notice(`备份中的股票（${unknown.join("、")}）均不在当前股票池内，无法导入。${window.SHOUXI_STATIC?"网页版股票池固定，如需添加个股请使用本地版。":"请先在「设置 → 股票池管理」添加对应个股后再导入。"}`);
+    }
+    const hint=window.SHOUXI_STATIC
+      ?`网页版股票池固定，以下 ${unknown.length} 只股票暂未收录：${unknown.join("、")}。\n是否跳过未收录标的，仅导入其余 ${filtered.lots.length} 笔买入、${filtered.sells.length} 笔卖出？（会覆盖当前数据）`
+      :`以下 ${unknown.length} 只股票不在当前股票池中：${unknown.join("、")}。\n你可以先去「设置 → 股票池管理」添加后再导入；或点击「跳过并导入」仅导入其余 ${filtered.lots.length} 笔买入、${filtered.sells.length} 笔卖出（会覆盖当前数据）。`;
+    if(!(await dlg({title:"发现股票池外标的",msg:hint.replace(/\n/g,"<br>"),ok:"跳过并导入",cancel:"取消"})))return;
+    j=filtered;
+  } else {
+    if(!(await askConfirm(`用备份覆盖当前数据？备份里有 ${j.lots.length} 笔买入、${j.sells.length} 笔卖出。`,"覆盖")))return;
+  }
   if(holdingsPending||holdingsRestoring)return notice("请等当前保存或恢复完成后再恢复备份。");
   const token=state.routeToken,original=JSON.parse(JSON.stringify(state.holdings));
   restoreHoldings(state.holdings,j);
@@ -1830,8 +1844,9 @@ async function renderHold(){
     }
   }
   const yearlyRecv=[...yearlyMap.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([y,v])=>({y,v}));
+  const SHARE_ICON=`<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 14v3M12 10v7M16 7v10"/></svg>`;
   $("#main").innerHTML=`
-  <div class="ph hold-heading"><h2>持仓</h2><div class="hold-actions"><button class="privbtn" id="entry-jump" type="button" aria-controls="entry" aria-label="录入交易" title="跳到录入交易">${ENTRY_ICON}<span>录入交易</span></button>${(allG.length||H.lots.length||book.principal!==null)?`<button class="privbtn ${state.privacy?"on":""}" id="privbtn" aria-label="${state.privacy?"显示数据":"隐私模式：隐藏金额、份额、收益和个股名称"}" title="${state.privacy?"点击显示数据":"隐私模式：隐藏金额、份额、收益和个股名称"}">${state.privacy?EYE_OFF:EYE_ON}</button>`:""}</div></div>
+  <div class="ph hold-heading"><h2>持仓</h2><div class="hold-actions"><button class="privbtn" id="entry-jump" type="button" aria-controls="entry" aria-label="录入交易" title="跳到录入交易">${ENTRY_ICON}<span>录入交易</span></button>${allG.length?`<button class="privbtn" id="share-card-btn" type="button" aria-label="生成晒息卡" title="生成隐私晒息卡">${SHARE_ICON}<span>晒息卡</span></button>`:""}${(allG.length||H.lots.length||book.principal!==null)?`<button class="privbtn ${state.privacy?"on":""}" id="privbtn" aria-label="${state.privacy?"显示数据":"隐私模式：隐藏金额、份额、收益和个股名称"}" title="${state.privacy?"点击显示数据":"隐私模式：隐藏金额、份额、收益和个股名称"}">${state.privacy?EYE_OFF:EYE_ON}</button>`:""}</div></div>
   ${portfolioCard(book,allRecvCny,gH.length,{floatGain:allFloatCny,recv:allRecvCny,realGain:allRealGainCny})}
   <h3 class="mksec">A 股 / B 股 <span class="sub">人民币</span></h3>
   <div class="sx-hold-layout"><div class="sx-hold-primary">${groups.length?`
@@ -1865,6 +1880,37 @@ async function renderHold(){
     entry.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
   };
   $("#entry-help").onclick=()=>dlg({title:"批次与红利税",msg:$("#sx-tax-help").innerHTML,ok:"知道了",cancel:""});
+  const shareBtn=$("#share-card-btn");
+  if(shareBtn) shareBtn.onclick=()=>{
+    const totalMvCny=allG.reduce((a,g)=>a+g.mv*fxOf(g.d),0);
+    const totalCostCny=allG.reduce((a,g)=>a+g.cost*fxOf(g.d),0);
+    const netYield=totalMvCny>0?allNetDivCny/totalMvCny:0;
+    const totalRetRate=book.returnRate!=null?book.returnRate:(totalCostCny>0?(allFloatCny+allRecvCny-T.rtax)/totalCostCny:null);
+    let taxFreeMv=0;
+    allG.forEach(g=>{
+      const fx=fxOf(g.d);
+      if(g.d.industry==="ETF"||g.d.market==="hk"){taxFreeMv+=g.mv*fx;return}
+      g.lots.forEach(l=>{if(dayDiff(l.date,t0)>=366) taxFreeMv+=l.shares*g.d.price*fx});
+    });
+    const taxFreeRatio=totalMvCny>0?taxFreeMv/totalMvCny:0;
+    const thisYear=t0.slice(0,4);
+    let yearEvents=0, yearRecvCny=0;
+    for(const [code,info] of dividends){
+      const fx=isHK(code)?fxOf(det[code]):1;
+      for(const [ex,ev] of info.events){if(ex.startsWith(thisYear)){yearEvents++;yearRecvCny+=ev.gross*fx}}
+    }
+    const calMonths=cal.filter(m=>m.v>0).length;
+    const byStyle={def:0,fin:0,gro:0,cyc:0,etf:0};
+    allG.forEach(g=>{const k=g.d.industry==="ETF"?"etf":styleKey(g.d.industry);if(k in byStyle)byStyle[k]+=g.mv*fxOf(g.d)});
+    const styles=[["def","防御","#4f86e3"],["fin","金融","#9a80e6"],["gro","成长","#3fae80"],["cyc","周期","#f08c4a"],["etf","ETF","#c49a45"]]
+      .map(([k,n,col])=>({k,n,col,p:totalMvCny>0?byStyle[k]/totalMvCny:0})).filter(x=>x.p>0.004);
+    openShareCard({
+      date:t0, year:thisYear, netYield, totalRetRate, count:allG.length, taxFreeRatio,
+      yearEvents, yearRecvCny, allRecvCny, calMonths,
+      cal:cal.map(m=>({m:parseInt(m.label,10),v:m.v})),
+      styles
+    });
+  };
   document.querySelectorAll("[data-edit-principal]").forEach(b=>b.onclick=()=>editPortfolio(S));
   // 股票:输入代码、名称或拼音缩写匹配
   const lcq=$("#lcq"), lc=$("#lc"), sugg=$("#sugg");
@@ -2534,6 +2580,124 @@ function dlg({title,msg="",body="",fields=[],ok="确定",cancel="取消",validat
   });
 }
 const askConfirm=(msg,ok="确定")=>dlg({title:msg,ok}).then(v=>v!==null);
+function openShareCard(d){
+  const w=document.createElement("div"); w.className="mask";
+  let dark=document.documentElement.dataset.theme==="dark"||(document.documentElement.dataset.theme!=="light"&&matchMedia("(prefers-color-scheme:dark)").matches);
+  let priv=true, showUrl=true;
+  w.innerHTML=`<div class="dlg sx-share-dlg" role="dialog" aria-label="生成隐私晒息卡">
+    <h3>隐私晒息卡</h3>
+    <div class="sx-share-opts">
+      <button type="button" class="btn sm" data-sh="theme"></button>
+      <button type="button" class="btn sm" data-sh="priv"></button>
+      <button type="button" class="btn sm" data-sh="url"></button>
+    </div>
+    <div class="sx-share-stage"><img id="sx-share-img" alt="收息佬晒息卡预览"></div>
+    <p class="note" style="margin:6px 0 0;text-align:center">纯本地生成，不上传任何数据 · 手机端可直接长按图片保存</p>
+    <div class="acts"><button class="btn" data-x="0">关闭</button><button class="btn primary" data-sh="save">保存图片 (PNG)</button></div>
+  </div>`;
+  const rr=(ctx,x,y,rw,rh,r)=>{ctx.beginPath();ctx.roundRect(x,y,rw,rh,r);};
+  const draw=()=>{
+    const cv=document.createElement("canvas"); cv.width=750; cv.height=1040;
+    const ctx=cv.getContext("2d");
+    const T=dark
+      ?{bg0:"#171e29",bg1:"#111620",bg2:"#1d170e",bd:"rgba(214,178,108,.4)",ink:"#f5e7ca",mute:"#9e9585",acc:"#e2bf76",panel:"rgba(255,255,255,.045)",line:"rgba(214,178,108,.2)",bar0:"#eccb83",bar1:"#b78a35",barBg:"rgba(214,178,108,.14)",pos:"#4ec985",neg:"#ef7268",dotBg:"#d4b06a",dotInk:"#1c1508"}
+      :{bg0:"#fffdf8",bg1:"#f8f1e2",bg2:"#f1e3c4",bd:"rgba(182,136,48,.38)",ink:"#2b2112",mute:"#7c6b4e",acc:"#9a7022",panel:"rgba(255,255,255,.76)",line:"rgba(154,112,34,.18)",bar0:"#d6aa4e",bar1:"#a57722",barBg:"rgba(154,112,34,.14)",pos:"#168a3c",neg:"#c93b2b",dotBg:"#9a7022",dotInk:"#ffffff"};
+    const g=ctx.createLinearGradient(0,0,750,1040); g.addColorStop(0,T.bg0); g.addColorStop(.58,T.bg1); g.addColorStop(1,T.bg2);
+    ctx.fillStyle=g; rr(ctx,0,0,750,1040,0); ctx.fill();
+    const topBar=ctx.createLinearGradient(0,0,750,0); topBar.addColorStop(0,"#d8aa4c"); topBar.addColorStop(.5,"#b58222"); topBar.addColorStop(1,"#e9c779");
+    ctx.fillStyle=topBar; ctx.fillRect(0,0,750,8);
+    const f=(sz,wt=400)=>`${wt} ${sz}px -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif`;
+    // Header
+    ctx.fillStyle=T.acc; ctx.font=f(24,700); ctx.fillText(`✦ ${d.year} 收息成绩单`,48,68);
+    ctx.fillStyle=T.mute; ctx.font=f(22,500); ctx.textAlign="right"; ctx.fillText(d.date,702,68); ctx.textAlign="left";
+    // Hero
+    ctx.fillStyle=T.mute; ctx.font=f(24,500); ctx.fillText("组合预计股息率（税后）",48,136);
+    ctx.fillStyle=T.acc; ctx.font=f(76,800); ctx.fillText(pct(d.netYield,2),46,220);
+    ctx.fillStyle=T.mute; ctx.font=f(25,500);
+    const subTxt=priv
+      ?`今年已收 ${d.yearEvents} 笔分红 · 覆盖 ${d.calMonths} 个月现金流`
+      :`今年已收 ${cny(d.yearRecvCny)} · 累计已收 ${cny(d.allRecvCny)}`;
+    ctx.fillText(subTxt,48,266);
+    // 3 KPI boxes
+    const retTxt=d.totalRetRate==null?"–":(d.totalRetRate>=0?"+":"")+pct(d.totalRetRate,1);
+    const retCol=d.totalRetRate==null?T.ink:d.totalRetRate>=0?T.pos:T.neg;
+    const kpis=[
+      {k:"含息收益率",v:retTxt,c:retCol},
+      {k:"持仓标的",v:`${d.count} 只`,c:T.ink},
+      {k:priv?"免税仓位":"月均预计",v:priv?pct(d.taxFreeRatio,0):cny(d.cal.reduce((a,x)=>a+x.v,0)/12),c:T.ink}
+    ];
+    kpis.forEach((it,i)=>{
+      const bx=48+i*224, by=304, bw=206, bh=122;
+      ctx.fillStyle=T.panel; rr(ctx,bx,by,bw,bh,24); ctx.fill();
+      ctx.strokeStyle=T.line; ctx.lineWidth=2; ctx.stroke();
+      ctx.fillStyle=T.mute; ctx.font=f(22,500); ctx.fillText(it.k,bx+20,by+44);
+      ctx.fillStyle=it.c; ctx.font=f(32,700); ctx.fillText(it.v,bx+20,by+94);
+    });
+    // 12-month bar chart
+    const sx=48, sy=456, sw=654, sh=236;
+    ctx.fillStyle=T.panel; rr(ctx,sx,sy,sw,sh,26); ctx.fill();
+    ctx.strokeStyle=T.line; ctx.lineWidth=2; ctx.stroke();
+    ctx.fillStyle=T.ink; ctx.font=f(25,700); ctx.fillText("未来 12 个月分红节奏",sx+24,sy+48);
+    ctx.fillStyle=T.mute; ctx.font=f(22,400); ctx.textAlign="right";
+    const peak=d.cal.reduce((a,b)=>b.v>a.v?b:a,{m:0,v:0});
+    ctx.fillText(peak.v>0?`${peak.m} 月为收息高峰`:"按历史节奏估算",sx+sw-24,sy+48); ctx.textAlign="left";
+    const maxV=Math.max(...d.cal.map(x=>x.v),1), barAreaH=110, baseY=sy+190;
+    d.cal.forEach((m,i)=>{
+      const bw=34, gap=16.5, bx=sx+24+i*(bw+gap);
+      const bh=m.v>0?Math.max(10,Math.round(m.v/maxV*barAreaH)):8;
+      if(m.v>0){const bg=ctx.createLinearGradient(0,baseY-bh,0,baseY);bg.addColorStop(0,T.bar0);bg.addColorStop(1,T.bar1);ctx.fillStyle=bg;}
+      else ctx.fillStyle=T.barBg;
+      rr(ctx,bx,baseY-bh,bw,bh,6); ctx.fill();
+      ctx.fillStyle=T.mute; ctx.font=f(19,500); ctx.textAlign="center"; ctx.fillText(String(m.m),bx+bw/2,baseY+26);
+    });
+    ctx.textAlign="left";
+    // Style distribution
+    const ty=720, th=158;
+    ctx.fillStyle=T.panel; rr(ctx,sx,ty,sw,th,26); ctx.fill();
+    ctx.strokeStyle=T.line; ctx.lineWidth=2; ctx.stroke();
+    ctx.fillStyle=T.ink; ctx.font=f(25,700); ctx.fillText("持仓风格分布",sx+24,ty+48);
+    ctx.fillStyle=T.mute; ctx.font=f(22,400); ctx.textAlign="right"; ctx.fillText("攻守配置",sx+sw-24,ty+48); ctx.textAlign="left";
+    const barW=sw-48; let curX=sx+24;
+    d.styles.forEach(s=>{
+      const segW=Math.max(8,Math.round(s.p*barW)-4);
+      ctx.fillStyle=s.col; rr(ctx,curX,ty+72,segW,18,9); ctx.fill(); curX+=segW+4;
+    });
+    const stepX=Math.floor((sw-48)/Math.max(d.styles.length,1));
+    d.styles.forEach((s,i)=>{
+      const lx=sx+24+i*stepX, ly=ty+126;
+      ctx.fillStyle=s.col; ctx.beginPath(); ctx.arc(lx+6,ly-7,6,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle=T.mute; ctx.font=f(20,500); ctx.fillText(`${s.n} ${Math.round(s.p*100)}%`,lx+18,ly);
+    });
+    // Footer brand
+    ctx.strokeStyle=T.line; ctx.lineWidth=2; ctx.setLineDash([8,6]);
+    ctx.beginPath(); ctx.moveTo(48,918); ctx.lineTo(702,918); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle=T.dotBg; rr(ctx,48,944,56,56,16); ctx.fill();
+    ctx.fillStyle=T.dotInk; ctx.font=f(28,800); ctx.textAlign="center"; ctx.fillText("息",76,982); ctx.textAlign="left";
+    ctx.fillStyle=T.ink; ctx.font=f(26,700); ctx.fillText("收息佬",120,968);
+    ctx.fillStyle=T.mute; ctx.font=f(21,400); ctx.fillText("股息攒得好，退休晚不了",120,998);
+    if(showUrl){ctx.fillStyle=T.acc; ctx.font=f(23,600); ctx.textAlign="right"; ctx.fillText("shouxilao.app",702,982); ctx.textAlign="left";}
+    const url=cv.toDataURL("image/png");
+    w.querySelector("#sx-share-img").src=url;
+    w.querySelector('[data-sh="theme"]').textContent=dark?"深色私行黑金":"浅色香槟金";
+    w.querySelector('[data-sh="priv"]').textContent=priv?"隐私脱敏：开":"隐私脱敏：关";
+    w.querySelector('[data-sh="url"]').textContent=showUrl?"网址水印：开":"网址水印：关";
+    w.querySelector('[data-sh="priv"]').classList.toggle("on",priv);
+    w.querySelector('[data-sh="url"]').classList.toggle("on",showUrl);
+    return url;
+  };
+  let curUrl=draw();
+  const close=()=>{w.remove();document.removeEventListener("keydown",kd);ShouxiUI.enhance()};
+  const kd=e=>{if(e.key==="Escape"&&topDialog(w))close()};
+  w.onclick=e=>{
+    const sh=e.target.closest("[data-sh]")?.dataset.sh;
+    if(sh==="theme"){dark=!dark;curUrl=draw();return}
+    if(sh==="priv"){priv=!priv;curUrl=draw();return}
+    if(sh==="url"){showUrl=!showUrl;curUrl=draw();return}
+    if(sh==="save"){const a=document.createElement("a");a.href=curUrl;a.download=`收息佬-晒息卡-${d.date}.png`;a.click();return}
+    if(e.target===w||e.target.dataset.x==="0")close();
+  };
+  document.addEventListener("keydown",kd);document.body.appendChild(w);ShouxiUI.enhance();
+}
 const notice=msg=>dlg({title:"提示",msg:String(msg).replace(/\n/g,"<br>"),ok:"知道了",cancel:""});
 const infoBtn=(title,msg,label="")=>label
   ?`<button type="button" class="sx-entry-help sx-info-trigger" data-info-title="${ShouxiUI.escape(title)}" data-info-msg="${ShouxiUI.escape(msg)}">${ShouxiUI.escape(label)} ${ShouxiUI.icon("info")}</button>`

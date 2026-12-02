@@ -4929,3 +4929,41 @@ textarea,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* 隐私晒息卡弹窗与顶部按钮自适应宽度 */
+#share-card-btn {
+  width: auto !important;
+  min-width: auto !important;
+  padding: 0 12px !important;
+  gap: 5px;
+  white-space: nowrap;
+}
+.dlg.sx-share-dlg {
+  width: min(420px, calc(100vw - 24px));
+  max-height: 92dvh;
+  overflow-y: auto;
+}
+.sx-share-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin: 4px 0 12px;
+}
+.sx-share-opts .btn.sm.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(168, 127, 57, 0.1);
+}
+.sx-share-stage {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0;
+}
+.sx-share-stage img {
+  display: block;
+  width: min(330px, 100%);
+  height: auto;
+  border-radius: 18px;
+  box-shadow: 0 12px 32px -12px rgba(15, 18, 22, 0.25);
+}

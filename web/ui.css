@@ -808,8 +808,12 @@ table.pool th {
 }
 table.pool td { padding: 15px 8px; vertical-align: middle; line-height: 1.45; border-bottom: 1px solid var(--line); }
 table.pool th:first-child { width: 34px; }
-table.pool th:nth-child(2) { width: calc(23% - 34px); text-align: left; }
-table.pool th:nth-child(n+3) { width: 15.4%; text-align: center; }
+table.pool th:nth-child(2) { width: calc(22% - 34px); text-align: left; }
+table.pool th:nth-child(3) { width: 11%; text-align: center; }
+table.pool th:nth-child(4) { width: 10.5%; text-align: center; }
+table.pool th:nth-child(5) { width: 31%; text-align: center; }
+table.pool th:nth-child(6) { width: 11.5%; text-align: center; }
+table.pool th:nth-child(7) { width: 14%; text-align: center; }
 table.pool td.sx-price, table.pool td.sx-yield, table.pool td.sx-reference, table.pool td.sx-health-cell { text-align: center; }
 table.pool td.vtd { text-align: center; white-space: normal; }
 table.pool td.l { overflow: visible; white-space: normal; overflow-wrap: anywhere; }

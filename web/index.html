@@ -1578,30 +1578,320 @@ function normalizeBackup(value){
   if((S.favorites||[]).some(v=>typeof v!=="string")||(S.learned||[]).some(v=>typeof v!=="string")||(S.removed||[]).some(v=>!object(v)||typeof v.code!=="string"))throw new Error("backup");
   return out;
 }
-async function importBackupFile(f,after){
-  if(holdingsPending||holdingsRestoring)return notice("请等当前保存或恢复完成后再恢复备份。");
-  let j;try{j=normalizeBackup(JSON.parse(await f.text()))}catch(x){return notice("这不是有效的收息佬持仓备份文件，当前数据未改动")}
-  const poolSet=new Set((state.pool?.stocks||[]).map(s=>s.code));
-  const unknown=[...new Set([...j.lots,...j.sells,...j.divs].map(r=>r.code).filter(c=>!poolSet.has(c)))];
-  if(unknown.length){
-    const filtered={...j,lots:j.lots.filter(r=>poolSet.has(r.code)),sells:j.sells.filter(r=>poolSet.has(r.code)),divs:j.divs.filter(r=>poolSet.has(r.code))};
-    if(!filtered.lots.length&&!filtered.sells.length&&!filtered.divs.length){
-      return notice(`备份中的股票（${unknown.join("、")}）均不在当前股票池内，无法导入。${window.SHOUXI_STATIC?"网页版股票池固定，如需添加个股请使用本地版。":"请先在「设置 → 股票池管理」添加对应个股后再导入。"}`);
+function cleanImportedJson(raw){
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)) return raw;
+  const cleanCode=v=>{
+    let s=String(v??"").trim().toUpperCase().replace(/\s+/g,"");
+    s=s.replace(/^(SH|SZ|HK|BJ)[._-]?/,"").replace(/\.(SH|SZ|HK|SS|BJ)$/,"");
+    return s;
+  };
+  const cleanDate=v=>{
+    const s=String(v??"").trim().replace(/[./]/g,"-");
+    const m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    return m?`${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`:s;
+  };
+  const cleanNum=v=>{
+    if(typeof v==="number") return v;
+    const s=String(v??"").trim().replace(/[,¥￥$港元元股份\s]/g,"").replace(/^HK/i,"");
+    return s===""?NaN:+s;
+  };
+  const cleanRows=(arr,prefix,isDiv)=>{
+    if(!Array.isArray(arr)) return arr;
+    const seenId=new Set();
+    return arr.map((r,i)=>{
+      if(!r||typeof r!=="object") return r;
+      let id=typeof r.id==="string"&&r.id.trim()?r.id.trim():`${prefix}-${i+1}`;
+      while(seenId.has(id)) id=`${prefix}-${i+1}-${seenId.size}`;
+      seenId.add(id);
+      if(isDiv) return {...r,id,code:cleanCode(r.code),ex:cleanDate(r.ex),date:cleanDate(r.date),amount:cleanNum(r.amount)};
+      return {...r,id,code:cleanCode(r.code),date:cleanDate(r.date),price:cleanNum(r.price),shares:cleanNum(r.shares)};
+    });
+  };
+  return {
+    ...raw,
+    lots:cleanRows(raw.lots,"imp",false),
+    sells:raw.sells===undefined?[]:cleanRows(raw.sells,"imps",false),
+    divs:raw.divs===undefined?[]:cleanRows(raw.divs,"impd",true)
+  };
+}
+async function showImportReview(j,{merge=false,scene="append"}={}){
+  const poolMap=new Map((state.pool?.stocks||[]).map(s=>[s.code,s]));
+  const tradeSig=r=>`${r.code}|${r.date}|${Math.round(+r.price*10000)}|${Math.round(+r.shares*10000)}`;
+  const divSig=r=>`${r.code}|${r.ex}`;
+  const mkCountMap=(arr,fn)=>{const m=new Map();(arr||[]).forEach(x=>{const k=fn(x);m.set(k,(m.get(k)||0)+1)});return m};
+  const localLots=merge?mkCountMap(state.holdings.lots,tradeSig):new Map();
+  const localSells=merge?mkCountMap(state.holdings.sells,tradeSig):new Map();
+  const localDivs=merge?mkCountMap(state.holdings.divs,divSig):new Map();
+  const batchLots=new Set(), batchSells=new Set(), batchDivs=new Set();
+  const items=[];
+  const pushItem=(kind,r)=>{
+    const stock=poolMap.get(r.code), inPool=!!stock;
+    let status="new", checked=true, disabled=false;
+    if(!inPool){
+      status="unknown"; checked=false; disabled=true;
+    } else {
+      const sig=kind==="div"?divSig(r):tradeSig(r);
+      const lMap=kind==="buy"?localLots:kind==="sell"?localSells:localDivs;
+      const bSet=kind==="buy"?batchLots:kind==="sell"?batchSells:batchDivs;
+      const lc=lMap.get(sig)||0;
+      if(lc>0){lMap.set(sig,lc-1); status="dup-local"; checked=false;}
+      else if(bSet.has(sig)){status="dup-batch"; checked=false;}
+      bSet.add(sig);
     }
-    const hint=window.SHOUXI_STATIC
-      ?`网页版股票池固定，以下 ${unknown.length} 只股票暂未收录：${unknown.join("、")}。\n是否跳过未收录标的，仅导入其余 ${filtered.lots.length} 笔买入、${filtered.sells.length} 笔卖出？（会覆盖当前数据）`
-      :`以下 ${unknown.length} 只股票不在当前股票池中：${unknown.join("、")}。\n你可以先去「设置 → 股票池管理」添加后再导入；或点击「跳过并导入」仅导入其余 ${filtered.lots.length} 笔买入、${filtered.sells.length} 笔卖出（会覆盖当前数据）。`;
-    if(!(await dlg({title:"发现股票池外标的",msg:hint.replace(/\n/g,"<br>"),ok:"跳过并导入",cancel:"取消"})))return;
-    j=filtered;
-  } else {
-    if(!(await askConfirm(`用备份覆盖当前数据？备份里有 ${j.lots.length} 笔买入、${j.sells.length} 笔卖出。`,"覆盖")))return;
+    const warns=[];
+    if(inPool&&kind!=="div"){
+      if(stock.price>0&&(r.price<stock.price*0.5||r.price>stock.price*1.8)) warns.push("价格偏离现价，请核对");
+      if(r.date==="2025-01-02") warns.push("默认日期，导入后可改");
+    }
+    items.push({kind,r,stock,inPool,status,checked,disabled,warns});
+  };
+  j.lots.forEach(r=>pushItem("buy",r));
+  j.sells.forEach(r=>pushItem("sell",r));
+  j.divs.forEach(r=>pushItem("div",r));
+  items.sort((a,b)=>(b.r.date||"").localeCompare(a.r.date||"")||(a.r.code||"").localeCompare(b.r.code||""));
+  if(!items.length){notice("未在数据中识别到任何买入、卖出或分红记录。");return null}
+  const selectable=items.filter(x=>!x.disabled);
+  if(!selectable.length){
+    const unk=[...new Set(items.map(x=>x.r.code))];
+    notice(`识别到的股票（${unk.join("、")}）均不在当前股票池内，无法导入。${window.SHOUXI_STATIC?"网页版股票池固定，如需添加个股请使用本地版。":"请先在「设置 → 股票池管理」添加对应个股后再导入。"}`);
+    return null;
   }
-  if(holdingsPending||holdingsRestoring)return notice("请等当前保存或恢复完成后再恢复备份。");
+  const modeLabel=scene==="first"?"首次导入":merge?"追加到现有持仓":"覆盖全部持仓";
+  const okVerb=scene==="first"?"确认导入":merge?"确认追加":"确认覆盖";
+  const unknownCodes=[...new Set(items.filter(x=>x.status==="unknown").map(x=>x.r.code))];
+  const hasDup=items.some(x=>x.status==="dup-local"||x.status==="dup-batch");
+  return new Promise(res=>{
+    const prev=document.activeElement, w=document.createElement("div"); w.className="mask";
+    const calcOversell=()=>{
+      const baseLots=merge?[...(state.holdings.lots||[])]:[];
+      const baseSells=merge?[...(state.holdings.sells||[])]:[];
+      const simLots=baseLots.concat(items.filter(x=>x.checked&&x.kind==="buy").map((x,i)=>({...x.r,id:"rvb-"+i})));
+      const simSells=baseSells.concat(items.filter(x=>x.checked&&x.kind==="sell").map((x,i)=>({...x.r,id:"rvs-"+i,_idx:items.indexOf(x)})));
+      const overSet=new Set();
+      applySells({lots:simLots,sells:simSells}).real.forEach(r=>{if(r.short>0&&r._idx!=null)overSet.add(r._idx)});
+      return overSet;
+    };
+    const renderRows=()=>{
+      const overSet=calcOversell();
+      const selN=items.filter(x=>x.checked).length;
+      const dupSkip=items.filter(x=>(x.status==="dup-local"||x.status==="dup-batch")&&!x.checked).length;
+      const unkN=items.filter(x=>x.status==="unknown").length;
+      const sumEl=w.querySelector("#sx-rev-sum");
+      sumEl.innerHTML=`共识别 <b>${items.length}</b> 笔 · 已选 <b>${selN}</b> 笔${dupSkip?` · 跳过重复 <b>${dupSkip}</b> 笔`:""}${unkN?` · 池外 <b>${unkN}</b> 笔`:""}`;
+      const listEl=w.querySelector("#sx-rev-list");
+      listEl.innerHTML=items.map((it,idx)=>{
+        const dirCls=it.kind==="buy"?"buy":it.kind==="sell"?"sell":"div";
+        const dirTxt=it.kind==="buy"?"买入":it.kind==="sell"?"卖出":"分红实收";
+        const tags=[];
+        if(it.status==="dup-local") tags.push(`<span class="sx-rev-tag dup">与本地重复</span>`);
+        if(it.status==="dup-batch") tags.push(`<span class="sx-rev-tag dup">批次内重复</span>`);
+        if(it.status==="unknown") tags.push(`<span class="sx-rev-tag unk">不在股票池</span>`);
+        it.warns.forEach(msg=>tags.push(`<span class="sx-rev-tag warn">${ShouxiUI.escape(msg)}</span>`));
+        if(overSet.has(idx)) tags.push(`<span class="sx-rev-tag warn">卖出超出持仓</span>`);
+        const unit=it.stock?.industry==="ETF"?"份":"股";
+        const ccy=it.stock?cu(it.stock):"";
+        const detail=it.kind==="div"
+          ?`除息 ${ShouxiUI.escape(it.r.ex)} · 到账 ${ShouxiUI.escape(it.r.date)} · ${num(+it.r.amount)} ${ccy}`
+          :`${ShouxiUI.escape(it.r.date)} · ${px(it.r.price)}${ccy?" "+ccy:""} × ${num(it.r.shares,0)} ${unit}`;
+        return `<label class="sx-rev-row${it.disabled?" is-dis":""}${it.checked?" is-on":""}">
+          <input type="checkbox" data-ri="${idx}" ${it.checked?"checked":""} ${it.disabled?"disabled":""}>
+          <div class="sx-rev-main">
+            <div class="sx-rev-top"><b>${ShouxiUI.escape(it.stock?.name||it.r.code)}</b><span class="sub">${ShouxiUI.escape(it.r.code)}</span><span class="sx-rev-dir ${dirCls}">${dirTxt}</span>${tags.join("")}</div>
+            <div class="sx-rev-sub">${detail}</div>
+          </div>
+        </label>`;
+      }).join("");
+      const okBtn=w.querySelector("#sx-rev-ok");
+      okBtn.disabled=selN===0;
+      okBtn.textContent=selN>0?`${okVerb}（${selN} 笔）`:`${okVerb}`;
+    };
+    const notes=[];
+    if(hasDup) notes.push("疑似重复记录已默认取消勾选；本地已有持仓不会被修改。如确为同日同价新成交，可手动勾上。");
+    if(unknownCodes.length) notes.push(window.SHOUXI_STATIC
+      ?`网页版股票池固定，未收录标的（${unknownCodes.join("、")}）已自动跳过。`
+      :`池外标的（${unknownCodes.join("、")}）已自动跳过，如需记录请先在「设置 → 股票池管理」添加。`);
+    w.innerHTML=`<div class="dlg sx-rev-dlg" role="dialog" aria-label="导入核对">
+      <h3>导入核对 · ${modeLabel}</h3>
+      <div class="sx-rev-bar"><span id="sx-rev-sum" class="sub"></span><span class="sx-rev-qacts"><button type="button" class="btn sm" data-rq="new">仅选新增</button><button type="button" class="btn sm" data-rq="all">全选</button><button type="button" class="btn sm" data-rq="none">全不选</button></span></div>
+      <div class="sx-rev-list" id="sx-rev-list"></div>
+      ${notes.length?`<p class="note" style="margin:8px 0 0">${notes.join("<br>")}</p>`:""}
+      <div class="acts"><button type="button" class="btn" data-x="0">取消</button><button type="button" class="btn primary" id="sx-rev-ok" data-x="1">${okVerb}</button></div>
+    </div>`;
+    let closed=false;
+    const done=v=>{if(closed)return;closed=true;w.remove();document.removeEventListener("keydown",kd);ShouxiUI.enhance();if(prev?.isConnected&&!prev.closest("[inert]"))prev.focus({preventScroll:true});res(v)};
+    const kd=e=>{if(e.key==="Escape"&&topDialog(w))done(null)};
+    w.addEventListener("change",e=>{
+      const cb=e.target.closest('input[data-ri]'); if(!cb)return;
+      items[+cb.dataset.ri].checked=cb.checked;
+      renderRows();
+    });
+    w.onclick=e=>{
+      const rq=e.target.closest("[data-rq]")?.dataset.rq;
+      if(rq){
+        items.forEach(it=>{if(!it.disabled)it.checked=rq==="all"?true:rq==="none"?false:it.status==="new"});
+        renderRows(); return;
+      }
+      const x=e.target.dataset.x;
+      if(x==="0"||e.target===w) return done(null);
+      if(x==="1"){
+        const chosen=items.filter(it=>it.checked);
+        if(!chosen.length) return;
+        const skippedDup=items.filter(it=>(it.status==="dup-local"||it.status==="dup-batch")&&!it.checked).length;
+        return done({
+          lots:chosen.filter(it=>it.kind==="buy").map(it=>it.r),
+          sells:chosen.filter(it=>it.kind==="sell").map(it=>it.r),
+          divs:chosen.filter(it=>it.kind==="div").map(it=>it.r),
+          skippedDup
+        });
+      }
+    };
+    renderRows();
+    document.addEventListener("keydown",kd);document.body.appendChild(w);ShouxiUI.enhance();
+  });
+}
+async function importBackupData(rawObj,after,{merge=false,review=false,scene="append"}={}){
+  if(holdingsPending||holdingsRestoring)return notice("请等当前保存或恢复完成后再导入。");
+  let j;try{j=normalizeBackup(review?cleanImportedJson(rawObj):rawObj)}catch(x){return notice("这不是有效的收息佬持仓数据，请检查 JSON 格式，当前数据未改动。")}
+  let skippedDup=0;
+  if(review){
+    const picked=await showImportReview(j,{merge,scene});
+    if(!picked) return;
+    j={...j,lots:picked.lots,sells:picked.sells,divs:picked.divs};
+    skippedDup=picked.skippedDup||0;
+  } else {
+    const poolSet=new Set((state.pool?.stocks||[]).map(s=>s.code));
+    const unknown=[...new Set([...j.lots,...j.sells,...j.divs].map(r=>r.code).filter(c=>!poolSet.has(c)))];
+    if(unknown.length){
+      const filtered={...j,lots:j.lots.filter(r=>poolSet.has(r.code)),sells:j.sells.filter(r=>poolSet.has(r.code)),divs:j.divs.filter(r=>poolSet.has(r.code))};
+      if(!filtered.lots.length&&!filtered.sells.length&&!filtered.divs.length){
+        return notice(`数据中的股票（${unknown.join("、")}）均不在当前股票池内，无法导入。${window.SHOUXI_STATIC?"网页版股票池固定，如需添加个股请使用本地版。":"请先在「设置 → 股票池管理」添加对应个股后再导入。"}`);
+      }
+      const modeDesc=merge?"追加到现有持仓":"覆盖当前数据";
+      const hint=window.SHOUXI_STATIC
+        ?`网页版股票池固定，以下 ${unknown.length} 只股票暂未收录：${unknown.join("、")}。\n是否跳过未收录标的，将其余 ${filtered.lots.length} 笔买入、${filtered.sells.length} 笔卖出${modeDesc}？`
+        :`以下 ${unknown.length} 只股票不在当前股票池中：${unknown.join("、")}。\n你可以先去「设置 → 股票池管理」添加后再导入；或点击「跳过并导入」将其余 ${filtered.lots.length} 笔买入、${filtered.sells.length} 笔卖出${modeDesc}。`;
+      if(!(await dlg({title:"发现股票池外标的",msg:hint.replace(/\n/g,"<br>"),ok:"跳过并导入",cancel:"取消"})))return;
+      j=filtered;
+    } else {
+      const confirmMsg=merge
+        ?`将 ${j.lots.length} 笔买入、${j.sells.length} 笔卖出追加到现有持仓？（不会覆盖已有记录与设置）`
+        :`用导入数据覆盖当前持仓？共 ${j.lots.length} 笔买入、${j.sells.length} 笔卖出。`;
+      if(!(await askConfirm(confirmMsg,merge?"追加导入":"覆盖")))return;
+    }
+  }
+  if(holdingsPending||holdingsRestoring)return notice("请等当前保存或恢复完成后再导入。");
   const token=state.routeToken,original=JSON.parse(JSON.stringify(state.holdings));
-  restoreHoldings(state.holdings,j);
-  const feedback=$("#bk-msg");if(feedback)feedback.textContent="正在恢复备份…";
-  try{await saveHoldings();await load({keepHoldings:true});if(token===state.routeToken)after&&after();else render();notice("已恢复")}
-  catch(x){restoreHoldings(state.holdings,original);notice("恢复失败，请稍后再试")}
+  if(merge){
+    const mkId=(used,prefix)=>{let id;do{id=prefix+"-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,6)}while(used.has(id));used.add(id);return id};
+    const next=JSON.parse(JSON.stringify(state.holdings));
+    next.lots=next.lots||[]; next.sells=next.sells||[]; next.divs=next.divs||[];
+    const usedL=new Set(next.lots.map(r=>r.id)), usedS=new Set(next.sells.map(r=>r.id)), usedD=new Set(next.divs.map(r=>r.id));
+    j.lots.forEach(r=>next.lots.push({...r,id:usedL.has(r.id)?mkId(usedL,"imp"):r.id}));
+    j.sells.forEach(r=>next.sells.push({...r,id:usedS.has(r.id)?mkId(usedS,"imps"):r.id}));
+    j.divs.forEach(r=>next.divs.push({...r,id:usedD.has(r.id)?mkId(usedD,"impd"):r.id}));
+    restoreHoldings(state.holdings,next);
+  } else {
+    const keepSettings=review&&(!j.settings||!Object.keys(j.settings).length)?state.holdings.settings:j.settings;
+    restoreHoldings(state.holdings,{...j,settings:keepSettings||{}});
+  }
+  const feedback=$("#bk-msg");if(feedback)feedback.textContent=merge?"正在追加导入…":"正在导入持仓…";
+  try{await saveHoldings();await load({keepHoldings:true});if(token===state.routeToken)after&&after();else render();notice(merge?`已追加 ${j.lots.length} 笔买入、${j.sells.length} 笔卖出${skippedDup?`（已跳过 ${skippedDup} 笔重复）`:""}`:`导入成功（共 ${j.lots.length} 笔买入、${j.sells.length} 笔卖出）`)}
+  catch(x){restoreHoldings(state.holdings,original);notice("导入失败，请稍后再试")}
+}
+async function importBackupFile(f,after,opts={}){
+  let raw;try{raw=JSON.parse(await f.text())}catch(x){return notice("这不是有效的收息佬持仓备份文件，当前数据未改动")}
+  return importBackupData(raw,after,opts);
+}
+const AI_IMPORT_PROMPT=`请帮我把截图里的股票持仓或交易记录整理成「收息佬」可直接导入的 JSON 备份文件。
+
+严格按以下格式输出纯 JSON（不要多余解释，方便我直接复制或保存为 holdings.json 导入）：
+{
+  "settings": {},
+  "lots": [
+    {
+      "id": "imp-1",
+      "code": "601088",
+      "date": "2025-06-15",
+      "price": 38.5,
+      "shares": 1000
+    }
+  ],
+  "sells": [
+    {
+      "id": "imp-s1",
+      "code": "600900",
+      "date": "2026-11-18",
+      "price": 30.58,
+      "shares": 7000
+    }
+  ],
+  "divs": []
+}
+
+严格遵守以下规则：
+1. 过滤非股票交易：只提取「已成」的股票或 ETF 买入/卖出记录；一律忽略国债逆回购/融券回购（如 GC001、R-001）、新股申购/配售、货币基金、已撤单及成交数为 0 的记录。
+2. 买入放 lots，卖出放 sells（若截图是当前持仓汇总，全部放 lots，sells 留空 []）。
+3. 价格与数量：同时出现委托价/成交均价时，优先取实际成交均价与实际成交数量，填纯正数，不带币种符号或逗号。
+4. code：只填纯数字代码（A 股、B 股、ETF 填 6 位，港股补齐 5 位如 "00700"），去掉 SH/SZ/HK 前缀。
+5. date：严格为 YYYY-MM-DD（结合年份标题拼接；若持仓汇总无买入日期，暂填 "2025-01-02" 供导入后微调）。
+6. 多图去重与完整性：若我一次发了多张有重叠记录的截图，同一笔完全相同的成交只保留 1 条；边缘被截断看不清代码或价格的半条记录直接跳过。
+7. id：每条唯一字符串（如 "imp-1"、"imp-s1" 递增）。`;
+
+function openAiImportGuide(after,{scene="append"}={}){
+  const hasExisting=!!((state.holdings?.lots||[]).length||(state.holdings?.sells||[]).length);
+  let merge=scene==="append"&&hasExisting;
+  const title=scene==="first"?"批量导入持仓":scene==="settings"?"批量导入（迁移 / 恢复）":"批量导入交易";
+  const lead=scene==="first"
+    ?"借助豆包、DeepSeek 或 ChatGPT 等外部 AI，3 步把券商截图转成持仓，核对后一键导入："
+    :scene==="settings"
+    ?"借助外部 AI 将券商截图转成 JSON 批量迁入，导入前会先展示核对清单（不影响个人设置）："
+    :"借助外部 AI 将券商截图转成 JSON 批量追加，自动比对股票池与重复记录，核对后入库：";
+  const modeSwitch=hasExisting?`<div class="sx-ai-mode"><span class="sub">导入方式</span><div class="seg" id="sx-ai-seg"><button type="button" data-m="merge" class="${merge?"on":""}">追加到现有持仓</button><button type="button" data-m="replace" class="${merge?"":"on"}">覆盖全部持仓</button></div></div>`:"";
+  const w=document.createElement("div"); w.className="mask";
+  w.innerHTML=`<div class="dlg sx-ai-dlg" role="dialog" aria-label="${title}">
+    <h3>${title}</h3>
+    <p class="sub" style="margin:0 0 12px">${lead}</p>
+    ${modeSwitch}
+    <ol class="sx-ai-steps">
+      <li><b>截取券商记录</b>：截取券商 App 里的「持仓汇总」或「历史成交/委托」截图。</li>
+      <li><b>复制提示词发给 AI</b>：把截图和提示词一起发给豆包、DeepSeek、ChatGPT 或千问，获取纯 JSON。
+        <div class="sx-ai-copy-row"><button type="button" class="btn sm primary" id="sx-ai-copy">一键复制 AI 提示词</button><span class="sub" id="sx-ai-cmsg"></span></div>
+      </li>
+      <li><b>粘贴 JSON 进入核对</b>：粘贴 AI 返回的 JSON（或选择 .json 文件），下一步可逐条核对后再确认导入。</li>
+    </ol>
+    <textarea id="sx-ai-json" class="sx-ai-ta" rows="4" placeholder='直接粘贴 AI 生成的 JSON 内容（以 { 开头 } 结尾）…' spellcheck="false"></textarea>
+    <p class="note" style="margin:6px 0 0">下一步将自动核对股票池、排查疑似重复与异常价格，由你勾选确认后再保存。</p>
+    <div class="acts">
+      <button type="button" class="btn" data-x="0">关闭</button>
+      <button type="button" class="btn" id="sx-ai-file">选 JSON 文件</button>
+      <button type="button" class="btn primary" id="sx-ai-go">下一步：核对记录</button>
+    </div>
+  </div>`;
+  const close=()=>{w.remove();document.removeEventListener("keydown",kd);ShouxiUI.enhance()};
+  const kd=e=>{if(e.key==="Escape"&&topDialog(w))close()};
+  w.querySelectorAll("#sx-ai-seg button").forEach(b=>b.onclick=()=>{
+    merge=b.dataset.m==="merge";
+    w.querySelectorAll("#sx-ai-seg button").forEach(x=>x.classList.toggle("on",x===b));
+  });
+  w.querySelector("#sx-ai-copy").onclick=async e=>{
+    const m=w.querySelector("#sx-ai-cmsg"); let ok=false;
+    try{await navigator.clipboard.writeText(AI_IMPORT_PROMPT);ok=true}catch(err){
+      try{const ta=document.createElement("textarea");ta.value=AI_IMPORT_PROMPT;document.body.appendChild(ta);ta.select();ok=document.execCommand("copy");ta.remove()}catch(e2){}
+    }
+    m.textContent=ok?"已复制提示词，去发给 AI 吧":"复制失败，请手动重试";
+    setTimeout(()=>{if(m.isConnected)m.textContent=""},2500);
+  };
+  w.querySelector("#sx-ai-file").onclick=()=>{close();const i=document.createElement("input");i.type="file";i.accept=".json,application/json";i.onchange=()=>{const f=i.files[0];if(f)importBackupFile(f,after,{merge,review:true,scene})};i.click()};
+  w.querySelector("#sx-ai-go").onclick=async()=>{
+    let txt=w.querySelector("#sx-ai-json").value.trim();
+    if(!txt) return notice("请先粘贴 AI 生成的 JSON 内容，或点击「选 JSON 文件」。");
+    txt=txt.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"").trim();
+    let raw;try{raw=JSON.parse(txt)}catch(err){return notice("JSON 格式解析失败，请确认完整复制了 AI 输出的大括号内容。")}
+    close();
+    await importBackupData(raw,after,{merge,review:true,scene});
+  };
+  w.onclick=e=>{if(e.target===w||e.target.dataset.x==="0")close()};
+  document.addEventListener("keydown",kd);document.body.appendChild(w);ShouxiUI.enhance();
 }
 function pickBackup(after){const i=document.createElement("input"); i.type="file"; i.accept=".json,application/json"; i.onchange=()=>{const f=i.files[0]; if(f) importBackupFile(f,after)}; i.click()}
 function portfolioBook(input,positions,sales,details,incomplete,convertFx=true){
@@ -1851,11 +2141,11 @@ async function renderHold(){
   <h3 class="mksec">A 股 / B 股 <span class="sub">人民币</span></h3>
   <div class="sx-hold-layout"><div class="sx-hold-primary">${groups.length?`
   ${marketSummaryCard({title:"A 股 / B 股概览",T,f:cny,showTax:true,subBook:abBook})}
-  ${holdTable(groups,T,cap)}`:`<div class="card empty">${gH.length?"目前没有 A 股 / B 股持仓。":realRows.length||realH.length?"目前没有持仓（已全部卖出）。":"还没有持仓。"}${!(H.lots||[]).length?`<div style="margin-top:12px"><button class="btn primary" type="button" id="hold-first">录入第一笔</button> <button class="btn" type="button" id="hold-import">导入备份</button></div>`:""}</div>`}${realRows.length?fold(sellCard(realRows,RT),`<b class="${sgn(RT.total)}">${cny(RT.total)}</b>`):""}
+  ${holdTable(groups,T,cap)}`:`<div class="card empty">${gH.length?"目前没有 A 股 / B 股持仓。":realRows.length||realH.length?"目前没有持仓（已全部卖出）。":`<b>还没有持仓记录</b><p class="sub" style="margin:6px 0 0">支持批量导入（借助外部 AI 将券商截图转成持仓），或手工逐笔录入。</p>`}${!(H.lots||[]).length?`<div class="sx-empty-acts"><button class="btn primary" type="button" id="hold-ai-first">批量导入</button><button class="btn" type="button" id="hold-first">手工录入第一笔</button><button class="btn" type="button" id="hold-import">导入备份</button></div>`:""}</div>`}${realRows.length?fold(sellCard(realRows,RT),`<b class="${sgn(RT.total)}">${cny(RT.total)}</b>`):""}
   </div>${gH.length||realH.length?`<div class="sx-hold-hk">${hkSection(gH,realH,cap,hkBook)}</div>`:""}<aside class="sx-hold-secondary">${groups.length||gH.length||book.assets>0?fold(allocCard(allG,groups,T,book,gH.length),"",true):""}</aside></div>
   ${groups.length||gH.length?fold(divCal(cal,allDivCny,allNetDivCny,gH.length,yearlyRecv),`<b>${cny(cal.reduce((a,m)=>a+m.v,0))}</b>`,true):""}
   ${localNote()}
-  ${scard({key:"hold-entry",id:"entry",title:"录入交易",
+  ${scard({key:"hold-entry",id:"entry",title:`<span class="sx-entry-head"><span>录入交易</span><button class="btn sm sx-entry-ai-btn" id="entry-ai-import" type="button">批量导入</button></span>`,
     hi:`<div class="form sx-entry-stock-row">
     <label class="stkpick">股票<input id="lcq" placeholder="代码 / 名称 / 拼音，如 sh" autocomplete="off" value="${pre?pre.name+" "+pre.code:""}"><input type="hidden" id="lc" value="${pre?pre.code:""}"><div class="sugg" id="sugg" hidden></div></label>
     <span class="sub sx-entry-held-tip" id="rowtip" role="status"></span>
@@ -1880,19 +2170,16 @@ async function renderHold(){
     entry.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
   };
   $("#entry-help").onclick=()=>dlg({title:"批次与红利税",msg:$("#sx-tax-help").innerHTML,ok:"知道了",cancel:""});
+  $("#entry-ai-import").onclick=()=>openAiImportGuide(()=>renderHold(),{scene:(H.lots.length||H.sells.length)?"append":"first"});
+  const holdAiFirst=$("#hold-ai-first"); if(holdAiFirst) holdAiFirst.onclick=()=>openAiImportGuide(()=>renderHold(),{scene:"first"});
   const shareBtn=$("#share-card-btn");
   if(shareBtn) shareBtn.onclick=()=>{
     const totalMvCny=allG.reduce((a,g)=>a+g.mv*fxOf(g.d),0);
     const totalCostCny=allG.reduce((a,g)=>a+g.cost*fxOf(g.d),0);
     const netYield=totalMvCny>0?allNetDivCny/totalMvCny:0;
     const totalRetRate=book.returnRate!=null?book.returnRate:(totalCostCny>0?(allFloatCny+allRecvCny-T.rtax)/totalCostCny:null);
-    let taxFreeMv=0;
-    allG.forEach(g=>{
-      const fx=fxOf(g.d);
-      if(g.d.industry==="ETF"||g.d.market==="hk"){taxFreeMv+=g.mv*fx;return}
-      g.lots.forEach(l=>{if(dayDiff(l.date,t0)>=366) taxFreeMv+=l.shares*g.d.price*fx});
-    });
-    const taxFreeRatio=totalMvCny>0?taxFreeMv/totalMvCny:0;
+    let maxDays=0;
+    allG.forEach(g=>{g.lots.forEach(l=>{const dd=Math.max(0,dayDiff(l.date,t0));if(dd>maxDays)maxDays=dd})});
     const thisYear=t0.slice(0,4);
     let yearEvents=0, yearRecvCny=0;
     for(const [code,info] of dividends){
@@ -1905,7 +2192,7 @@ async function renderHold(){
     const styles=[["def","防御","#4f86e3"],["fin","金融","#9a80e6"],["gro","成长","#3fae80"],["cyc","周期","#f08c4a"],["etf","ETF","#c49a45"]]
       .map(([k,n,col])=>({k,n,col,p:totalMvCny>0?byStyle[k]/totalMvCny:0})).filter(x=>x.p>0.004);
     openShareCard({
-      date:t0, year:thisYear, netYield, totalRetRate, count:allG.length, taxFreeRatio,
+      date:t0, year:thisYear, netYield, totalRetRate, count:allG.length, maxDays,
       yearEvents, yearRecvCny, allRecvCny, calMonths,
       cal:cal.map(m=>({m:parseInt(m.label,10),v:m.v})),
       styles
@@ -2583,17 +2870,16 @@ const askConfirm=(msg,ok="确定")=>dlg({title:msg,ok}).then(v=>v!==null);
 function openShareCard(d){
   const w=document.createElement("div"); w.className="mask";
   let dark=document.documentElement.dataset.theme==="dark"||(document.documentElement.dataset.theme!=="light"&&matchMedia("(prefers-color-scheme:dark)").matches);
-  let priv=true, showUrl=true;
+  let priv=true;
   w.innerHTML=`<div class="dlg sx-share-dlg" role="dialog" aria-label="生成隐私晒息卡">
     <h3>隐私晒息卡</h3>
+    <div class="sx-share-stage"><img id="sx-share-img" alt="收息佬晒息卡预览"></div>
     <div class="sx-share-opts">
       <button type="button" class="btn sm" data-sh="theme"></button>
       <button type="button" class="btn sm" data-sh="priv"></button>
-      <button type="button" class="btn sm" data-sh="url"></button>
     </div>
-    <div class="sx-share-stage"><img id="sx-share-img" alt="收息佬晒息卡预览"></div>
-    <p class="note" style="margin:6px 0 0;text-align:center">纯本地生成，不上传任何数据 · 手机端可直接长按图片保存</p>
-    <div class="acts"><button class="btn" data-x="0">关闭</button><button class="btn primary" data-sh="save">保存图片 (PNG)</button></div>
+    <p class="note" style="margin:4px 0 0;text-align:center">纯本地生成，不上传任何数据 · 手机端可直接长按图片保存</p>
+    <div class="acts"><button class="btn" data-x="0">关闭</button><button class="btn primary" data-sh="save">保存图片</button></div>
   </div>`;
   const rr=(ctx,x,y,rw,rh,r)=>{ctx.beginPath();ctx.roundRect(x,y,rw,rh,r);};
   const draw=()=>{
@@ -2624,7 +2910,7 @@ function openShareCard(d){
     const kpis=[
       {k:"含息收益率",v:retTxt,c:retCol},
       {k:"持仓标的",v:`${d.count} 只`,c:T.ink},
-      {k:priv?"免税仓位":"月均预计",v:priv?pct(d.taxFreeRatio,0):cny(d.cal.reduce((a,x)=>a+x.v,0)/12),c:T.ink}
+      {k:priv?"最长持有":"月均预计",v:priv?`${d.maxDays} 天`:cny(d.cal.reduce((a,x)=>a+x.v,0)/12),c:T.ink}
     ];
     kpis.forEach((it,i)=>{
       const bx=48+i*224, by=304, bw=206, bh=122;
@@ -2675,14 +2961,12 @@ function openShareCard(d){
     ctx.fillStyle=T.dotInk; ctx.font=f(28,800); ctx.textAlign="center"; ctx.fillText("息",76,982); ctx.textAlign="left";
     ctx.fillStyle=T.ink; ctx.font=f(26,700); ctx.fillText("收息佬",120,968);
     ctx.fillStyle=T.mute; ctx.font=f(21,400); ctx.fillText("股息攒得好，退休晚不了",120,998);
-    if(showUrl){ctx.fillStyle=T.acc; ctx.font=f(23,600); ctx.textAlign="right"; ctx.fillText("shouxilao.app",702,982); ctx.textAlign="left";}
+    ctx.fillStyle=T.acc; ctx.font=f(23,600); ctx.textAlign="right"; ctx.fillText("shouxilao.app",702,982); ctx.textAlign="left";
     const url=cv.toDataURL("image/png");
     w.querySelector("#sx-share-img").src=url;
     w.querySelector('[data-sh="theme"]').textContent=dark?"深色私行黑金":"浅色香槟金";
     w.querySelector('[data-sh="priv"]').textContent=priv?"隐私脱敏：开":"隐私脱敏：关";
-    w.querySelector('[data-sh="url"]').textContent=showUrl?"网址水印：开":"网址水印：关";
     w.querySelector('[data-sh="priv"]').classList.toggle("on",priv);
-    w.querySelector('[data-sh="url"]').classList.toggle("on",showUrl);
     return url;
   };
   let curUrl=draw();
@@ -2692,7 +2976,6 @@ function openShareCard(d){
     const sh=e.target.closest("[data-sh]")?.dataset.sh;
     if(sh==="theme"){dark=!dark;curUrl=draw();return}
     if(sh==="priv"){priv=!priv;curUrl=draw();return}
-    if(sh==="url"){showUrl=!showUrl;curUrl=draw();return}
     if(sh==="save"){const a=document.createElement("a");a.href=curUrl;a.download=`收息佬-晒息卡-${d.date}.png`;a.click();return}
     if(e.target===w||e.target.dataset.x==="0")close();
   };
@@ -3227,7 +3510,7 @@ function renderSettings(){
       <p class="note nostat">更新价格：仅刷新收盘价（数分钟）；完整刷新：重采分红与财务（10–30 分钟，建议每周或财报季执行）。</p>
       <div id="as-miss"></div>`})}
   ${scard({key:"bk",title:"备份与恢复",desc:"含持仓、卖出记录、关注和设置。恢复会覆盖当前数据。",
-    hi:`<div class="form"><button class="btn" id="bk-out">导出持仓备份</button><button class="btn" id="bk-in">从备份恢复</button><input type="file" id="bk-file" aria-label="选择备份文件" accept=".json,application/json" hidden><span class="sub" id="bk-msg" role="status"></span></div>
+    hi:`<div class="form"><button class="btn" id="bk-out">导出持仓备份</button><button class="btn" id="bk-in">从备份恢复</button><button class="btn" id="bk-ai" type="button">批量导入</button><input type="file" id="bk-file" aria-label="选择备份文件" accept=".json,application/json" hidden><span class="sub" id="bk-msg" role="status"></span></div>
       ${window.SHOUXI_STATIC?`<p class="note">数据只存在这个浏览器里，清理浏览器数据或删除桌面图标会丢失。${state.holdings.settings.lastExport?`上次导出：${state.holdings.settings.lastExport}。`:"你还没有导出过。"}请定期导出。</p>`:""}
       <div class="shd" style="margin-top:16px">自动备份 <span class="sub" style="font-weight:400">· 每天一份，保留 7 天</span></div>
       ${/ShouxiApp/.test(navigator.userAgent)?`<p class="note" style="margin:4px 0 8px">另存一份到手机「下载 / 收息佬备份」，卸载重装后可从备份恢复。</p>`:window.SHOUXI_STATIC?"":`<p class="note" style="margin:4px 0 8px">保存位置：本机 holdings.json；holdings.json.bak 保留上一次的数据。</p>`}
@@ -3361,6 +3644,7 @@ function renderSettings(){
       finally{holdingsRestoring=false;holdingsBusy();if(b.isConnected)b.textContent="恢复"}
     })}).catch(()=>{});
   $("#bk-in").onclick=()=>$("#bk-file").click();
+  $("#bk-ai").onclick=()=>openAiImportGuide(()=>renderSettings(),{scene:"settings"});
   $("#bk-file").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(f)await importBackupFile(f,()=>renderSettings())};
   // 管理股票池:移出 / 恢复
   const heldCodes=()=>new Set([...(state.holdings.lots||[]).map(l=>l.code),...(state.holdings.sells||[]).map(x=>x.code)]);

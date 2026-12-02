@@ -4946,9 +4946,9 @@ textarea,
 .sx-share-opts {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   justify-content: center;
-  margin: 4px 0 12px;
+  margin: 12px 0 6px;
 }
 .sx-share-opts .btn.sm.on {
   border-color: var(--accent);
@@ -4958,7 +4958,7 @@ textarea,
 .sx-share-stage {
   display: flex;
   justify-content: center;
-  padding: 4px 0;
+  padding: 2px 0 0;
 }
 .sx-share-stage img {
   display: block;
@@ -4966,4 +4966,217 @@ textarea,
   height: auto;
   border-radius: 18px;
   box-shadow: 0 12px 32px -12px rgba(15, 18, 22, 0.25);
+}
+
+/* AI 截图导入持仓弹窗 */
+.dlg.sx-ai-dlg {
+  width: min(480px, calc(100vw - 24px));
+  max-height: 92dvh;
+  overflow-y: auto;
+}
+.sx-ai-steps {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink);
+}
+.sx-ai-steps li {
+  margin-bottom: 8px;
+}
+.sx-ai-copy-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.sx-ai-ta {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: var(--r-sm, 12px);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: vertical;
+  min-height: 92px;
+}
+.sx-ai-ta:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* 录入交易标题栏分区：左侧标题 + 右侧独立 AI 截图导入入口（与下方手工表单彻底分离） */
+.sx-entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.sx-entry-ai-btn {
+  border-color: rgba(168, 127, 57, 0.42) !important;
+  background: rgba(168, 127, 57, 0.08) !important;
+  color: var(--accent, #8c6222) !important;
+  font-weight: 500;
+  white-space: nowrap;
+}
+[data-theme="dark"] .sx-entry-ai-btn {
+  border-color: rgba(214, 178, 108, 0.42) !important;
+  background: rgba(214, 178, 108, 0.12) !important;
+  color: #e2c285 !important;
+}
+.sx-empty-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.sx-ai-mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm, 12px);
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.sx-ai-mode .seg {
+  margin: 0;
+}
+.sx-dup-list {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm, 12px);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink);
+  max-height: 180px;
+  overflow-y: auto;
+}
+/* 导入核对弹窗 */
+.sx-rev-dlg {
+  width: min(560px, 94vw) !important;
+  max-width: 94vw !important;
+}
+.sx-rev-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm, 12px);
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.sx-rev-bar b { color: var(--ink); }
+.sx-rev-qacts {
+  display: inline-flex;
+  gap: 6px;
+}
+.sx-rev-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: min(46vh, 360px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.sx-rev-row {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 !important;
+  padding: 9px 11px;
+  border-radius: var(--r-sm, 12px);
+  border: 1px solid var(--line);
+  background: var(--card);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.sx-rev-row.is-on {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: color-mix(in srgb, var(--accent) 5%, var(--card));
+}
+.sx-rev-row.is-dis {
+  opacity: 0.56;
+  cursor: not-allowed;
+  background: var(--bg);
+}
+.sx-rev-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.sx-rev-main {
+  min-width: 0;
+  flex: 1;
+}
+.sx-rev-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.sx-rev-sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.sx-rev-dir {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.sx-rev-dir.buy {
+  background: color-mix(in srgb, var(--tl-g) 14%, transparent);
+  color: var(--tl-g);
+}
+.sx-rev-dir.sell {
+  background: color-mix(in srgb, var(--tl-r) 14%, transparent);
+  color: var(--tl-r);
+}
+.sx-rev-dir.div {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+.sx-rev-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.sx-rev-tag.dup {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+}
+.sx-rev-tag.warn {
+  background: color-mix(in srgb, var(--tl-r) 14%, transparent);
+  color: var(--tl-r);
+}
+.sx-rev-tag.unk {
+  background: var(--none-bg);
+  color: var(--mute);
 }

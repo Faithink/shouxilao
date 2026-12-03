@@ -1120,10 +1120,12 @@ function togglePoolRisk(btn){
 function renderPool(restoreFocus=""){
   if(!state.pool) return;
   const savedStrip={market:$("#mkseg")?.scrollLeft||0,scope:$(".sx-filter-card>.chips")?.scrollLeft||0,industry:$("#indstrip")?.scrollLeft||0};
-  // 市场筛选:A 股 / B 股 / 港股 / ETF / 全部;默认只看 A 股;搜索时跨市场找
-  const mkOf=s=>s.industry==="ETF"?"etf":(s.market||"a"), mkSel=state.f.mk??(()=>{try{return localStorage.getItem("mk")??"a"}catch(e){return "a"}})(), mkCnt=k=>state.pool.stocks.filter(s=>k===""||mkOf(s)===k).length;
+  // 市场筛选:A/B 股 / 港股 / ETF / 全部;默认看 A/B 股;搜索时跨市场找
+  const mkOf=s=>s.industry==="ETF"?"etf":(s.market==="hk"?"hk":"a");
+  const rawMk=state.f.mk??(()=>{try{return localStorage.getItem("mk")??"a"}catch(e){return "a"}})(), mkSel=rawMk==="b"?"a":rawMk;
+  const mkCnt=k=>state.pool.stocks.filter(s=>k===""||mkOf(s)===k).length;
   const P={...state.pool, stocks:state.pool.stocks.filter(s=>!mkSel||mkOf(s)===mkSel)};
-  const hasMk=mkCnt("b")>0||mkCnt("hk")>0||mkCnt("etf")>0;
+  const hasMk=mkCnt("hk")>0||mkCnt("etf")>0;
   let {ind,st}=state.f, grp=GROUPS[st];
   const held=new Set(applySells(state.holdings).active.map(l=>l.code)), fav=favSet();
   const mine=s=>fav.has(s.code)||held.has(s.code);
@@ -1152,7 +1154,7 @@ function renderPool(restoreFocus=""){
         <td class="sx-health-cell"><button type="button" class="sx-health" data-health="${s.code}" aria-haspopup="dialog" aria-label="${ShouxiUI.escape(s.name)}，公司体检：${Object.entries(lightsOf(s)||{}).map(([k,v])=>HN[k]+(LVT[v]||"数据不足")).join("，")||"不适用或数据不足"}"><span class="sx-health-caption">体检</span>${dotsOf(s)}</button></td>
         <td class="sx-reference"><span class="sx-reference-state">${refStateHtml}</span><span class="sx-reference-value"><span class="sx-reference-prefix">参考价</span>${z?`≤ <b>${px(z.buy)}</b><span class="sx-unit"> ${cu(s)}</span>`:"–"}</span></td></tr>`}).join("");
   $("#main").innerHTML=`
-  <div class="sx-pool-head"><h2>股票池</h2><div class="sx-pool-tools">${hasMk?`<div class="seg" id="mkseg" aria-label="股票市场">${[["a","A 股","A股"],["b","B 股","B股"],["hk","港股","港股"],["etf","ETF","ETF"],["","全部","全部"]].filter(([k])=>k==="a"||k===""||mkCnt(k)).map(([k,t,short])=>`<button type="button" data-mk="${k}" class="${mkSel===k?"on":""}" aria-label="${t}"><span class="sx-market-full">${t}</span><span class="sx-market-short">${short}</span><span class="mkn">${mkCnt(k)}</span></button>`).join("")}</div>`:""}<button type="button" class="sx-search-toggle" aria-label="搜索股票" aria-expanded="false" aria-controls="sx-pool-search">${ShouxiUI.icon("search")}</button></div><label class="sx-search" id="sx-pool-search">${ShouxiUI.icon("search")}<input id="fq" type="search" aria-label="搜索名称、代码或拼音" placeholder="名称 / 代码 / 拼音" autocomplete="off"><button type="button" class="sx-search-clear" aria-label="清空搜索">${ShouxiUI.icon("x")}</button><button type="button" class="sx-search-close" aria-label="清空并收起搜索">${ShouxiUI.icon("x")}</button></label></div>
+  <div class="sx-pool-head"><h2>股票池</h2><div class="sx-pool-tools">${hasMk?`<div class="seg" id="mkseg" aria-label="股票市场">${[["a","A/B股","A/B股"],["hk","港股","港股"],["etf","ETF","ETF"],["","全部","全部"]].filter(([k])=>k==="a"||k===""||mkCnt(k)).map(([k,t,short])=>`<button type="button" data-mk="${k}" class="${mkSel===k?"on":""}" aria-label="${t}"><span class="sx-market-full">${t}</span><span class="sx-market-short">${short}</span><span class="mkn">${mkCnt(k)}</span></button>`).join("")}</div>`:""}<button type="button" class="sx-search-toggle" aria-label="搜索股票" aria-expanded="false" aria-controls="sx-pool-search">${ShouxiUI.icon("search")}</button></div><label class="sx-search" id="sx-pool-search">${ShouxiUI.icon("search")}<input id="fq" type="search" aria-label="搜索名称、代码或拼音" placeholder="名称 / 代码 / 拼音" autocomplete="off"><button type="button" class="sx-search-clear" aria-label="清空搜索">${ShouxiUI.icon("x")}</button><button type="button" class="sx-search-close" aria-label="清空并收起搜索">${ShouxiUI.icon("x")}</button></label></div>
   <div class="sx-filter-card" data-pool-filter><div class="chips">
     <button class="chip focus ${st==="focus"?"on":""}" data-st="focus">${filterLabel("★ 自选",P.stocks.filter(mine).length)}</button>
     <button class="chip focus ${st==="pick"?"on":""}" data-st="pick" title="按客观规则筛入：价格偏低或低位、分红和盈利体检数据齐全、质量项无红灯、区间可信（仅作观察，非推荐）">${filterLabel("观察",P.stocks.filter(isFocus).length)}</button>

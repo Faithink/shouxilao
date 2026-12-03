@@ -2113,10 +2113,10 @@ dialog::backdrop { background: var(--sx-scrim); backdrop-filter: blur(6px); }
   .totop { right: 14px; bottom: calc(82px + env(safe-area-inset-bottom)); }
   #guideback { bottom: calc(86px + env(safe-area-inset-bottom)); }
   .sx-pool-head { flex-wrap: nowrap; height: 40px; min-height: 40px; gap: 4px; margin-bottom: 10px; }
-  .sx-pool-head h2 { position: relative; z-index: 1; flex: none; width: 66px; font-size: 20px; line-height: 40px; white-space: nowrap; }
-  .sx-pool-tools { flex-wrap: nowrap; gap: 4px; flex: 1; height: 40px; }
+  .sx-pool-head h2 { position: relative; z-index: 1; flex: none; width: 72px; font-size: 21px; line-height: 40px; white-space: nowrap; }
+  .sx-pool-tools { flex-wrap: nowrap; gap: 6px; flex: 1; height: 40px; }
   #mkseg { gap: 0; padding: 2px; max-width: 100%; width: auto; transition: opacity 160ms ease, transform var(--sx-time) var(--sx-ease); }
-  #mkseg button { min-width: 30px; min-height: 34px; padding: 4px 6px; gap: 0; font-size: 11.5px; }
+  #mkseg button { min-width: 34px; min-height: 34px; padding: 4px 8px; gap: 0; font-size: 12px; }
   #mkseg .mkn { display: none; }
   .sx-market-full { display: none; }
   .sx-market-short { display: inline; }
@@ -2127,7 +2127,7 @@ dialog::backdrop { background: var(--sx-scrim); backdrop-filter: blur(6px); }
     z-index: 3;
     inset: 0 0 auto auto;
     display: flex;
-    width: calc(100% - 70px);
+    width: calc(100% - 76px);
     max-width: none;
     height: 40px;
     margin: 0;

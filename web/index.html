@@ -1442,7 +1442,7 @@ function renderDetail(d){
       <div class="kpi is-primary">
         <div class="k">股息率</div>
         <div class="v">${pct(d.yield)}</div>
-        <div class="sub">${d.normalized?`近3年均 ${num(d.ttm_dps)}${cu(d)}`:(d.industry==="ETF"?`近12月 ${num(d.ttm_dps,3)}${cu(d)}`:(d.market&&d.market!=="a"?`近12月 ${num(d.ttm_dps,3)}${cu(d)}`:`${d.base_year}年 ${num(d.ttm_dps)}${cu(d)}`))}</div>
+        <div class="sub">${d.normalized?`近3年均 ${num(d.ttm_dps)}${cu(d)}`:(d.base_year?`${d.base_year}年 ${num(d.ttm_dps,d.market==="hk"?3:2)}${cu(d)}`:`近12月 ${num(d.ttm_dps,3)}${cu(d)}`)}</div>
       </div>
       <div class="kpi">
         <div class="k">现价</div>

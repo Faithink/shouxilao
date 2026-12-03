@@ -127,14 +127,16 @@ tr:last-child td{border-bottom:0}
 """
 
 
-def render_stock_seo_page(st, detail, peers):
+def render_stock_seo_page(st, detail, peers, pool_codes=None):
     code = st["code"]
     name = st["name"]
     ind = st.get("industry", "")
-    mkt = "ETF" if ind == "ETF" else MKT_NAME.get(st.get("market", "a"), "A 股")
+    is_etf = ind == "ETF"
+    mkt = "红利 ETF" if is_etf else MKT_NAME.get(st.get("market", "a"), "A 股")
     unit = CCY_UNIT.get(st.get("ccy", "CNY"), "元")
-    share_unit = "份" if ind == "ETF" else "股"
-    price = fmt_num(st.get("price"), 2)
+    share_unit = "份" if is_etf else "股"
+    raw_px = st.get("price")
+    price = fmt_num(raw_px, 3 if (raw_px is not None and abs(raw_px) < 3 and raw_px != 0) else 2)
     yld = fmt_pct(st.get("yield"), 2)
     dps = fmt_num(st.get("ttm_dps"), 3)
     dt = st.get("date") or updated_date
@@ -142,9 +144,52 @@ def render_stock_seo_page(st, detail, peers):
     consec = st.get("consec")
     consec_txt = f"连续分红 {consec} 年" if consec else freq
 
-    title = f"{name}({code})股息率与分红体检 · 收息佬"
-    desc = f"{name}({code})最新收盘价 {price} {unit}，股息率 {yld}，每{share_unit}分红 {dps} {unit}（{ind} · {mkt}）。查看{name}历年分红记录、买入参考价与公司体检五项评级。"
+    if is_etf:
+        title = f"{name}({code})股息率、费率与前十大重仓股 · 收息佬"
+        desc = f"{name}({code})最新收盘价 {price} {unit}，股息率 {yld}，每份分红 {dps} {unit}（红利 ETF）。查看{name}基金规模、综合费率、跟踪指数、前十大重仓股与历年分红记录。"
+    else:
+        title = f"{name}({code})股息率与分红体检 · 收息佬"
+        desc = f"{name}({code})最新收盘价 {price} {unit}，股息率 {yld}，每股分红 {dps} {unit}（{ind} · {mkt}）。查看{name}历年分红记录、买入参考价与公司体检五项评级。"
     canonical = f"{SITE_ORIGIN}/stock/{code}/"
+
+    etf_extra_html = ""
+    if is_etf:
+        ep = detail.get("etf_profile") or {}
+        eh = detail.get("etf_holdings") or {}
+        eh_items = eh.get("items") or []
+        if ep or eh_items:
+            top10 = sum(float(x.get("weight") or 0) for x in eh_items) if eh_items else None
+            sc = ep.get("scale")
+            sc_v = f"{sc:.1f} 亿元" if sc is not None and sc >= 100 else (f"{sc:.2f} 亿元" if sc is not None else "–")
+            fee_v = f"{ep['total_fee']:.2f}%/年" if ep.get("total_fee") is not None else "–"
+            dc = ep.get("div_count")
+            div_v = "累计型（不分红）" if dc == 0 else (f"累计 {dc} 次" if dc else "–")
+            prof_cells = [
+                ("基金规模", sc_v, f"截至 {ep['scale_date']}" if ep.get("scale_date") else "最新规模"),
+                ("综合费率", fee_v, f"管理 {ep['mgmt_fee']:.2f}% + 托管 {ep['cust_fee']:.2f}%" if ep.get("mgmt_fee") is not None and ep.get("cust_fee") is not None else "管理+托管"),
+                ("前十集中度", f"{top10:.1f}%" if top10 is not None else "–", "前十大重仓合计"),
+                ("成立日期", ep.get("inception") or "–", "基金成立日"),
+                ("历史派息", div_v, f"累计派息 {ep['div_total']:.2f} 元" if ep.get("div_total") else "成立以来"),
+                ("跟踪指数", ep.get("index_name") or "–", "跟踪标的"),
+            ]
+            etf_extra_html += (
+                '<section class="card"><h2>基金概况</h2><div class="kpis">'
+                + "".join(f'<div class="kpi"><div class="k">{esc(k)}</div><div class="v" style="font-size:16px">{esc(v)}</div><div class="s">{esc(s)}</div></div>' for k, v, s in prof_cells)
+                + '</div></section>'
+            )
+        if eh_items:
+            q_txt = f"（{eh['quarter']}）" if eh.get("quarter") else ""
+            h_rows = []
+            for idx, it in enumerate(eh_items, 1):
+                ic = it.get("code", "")
+                inm = it.get("name", "")
+                nm_cell = f'<a href="../{esc(ic)}/">{esc(inm)}</a>' if (pool_codes and ic in pool_codes) else esc(inm)
+                h_rows.append(f'<tr><td>{idx}</td><td>{nm_cell}</td><td>{esc(ic)}</td><td>{float(it.get("weight") or 0):.2f}%</td></tr>')
+            etf_extra_html += (
+                f'<section class="card"><h2>{esc(name)}前十大重仓股{esc(q_txt)}</h2><div class="twrap"><table>'
+                f'<thead><tr><th>排名</th><th>股票名称</th><th>代码</th><th>占净值比例</th></tr></thead>'
+                f'<tbody>{"".join(h_rows)}</tbody></table></div></section>'
+            )
 
     lights = (detail.get("health") or {}).get("lights") or {}
     if lights:
@@ -187,9 +232,12 @@ def render_stock_seo_page(st, detail, peers):
             f'<a class="peer" href="../{esc(p["code"])}/"><span>{esc(p["name"])}</span><b>{esc(fmt_pct(p.get("yield"), 2))}</b></a>'
             for p in peers
         )
-        peers_html = f'<section class="card"><h2>同行业红利股参考（{esc(ind)}）</h2><div class="peers">{peer_links}</div></section>'
+        peer_title = "同类红利 ETF 参考" if is_etf else f"同行业红利股参考（{esc(ind)}）"
+        peers_html = f'<section class="card"><h2>{peer_title}</h2><div class="peers">{peer_links}</div></section>'
     else:
         peers_html = ""
+
+    pills_html = f'<span class="pill">{esc(mkt)}</span>' if is_etf else f'<span class="pill">{esc(mkt)}</span><span class="pill">{esc(ind)}</span>'
 
     ld_json = json.dumps(
         {
@@ -231,7 +279,7 @@ def render_stock_seo_page(st, detail, peers):
   <main>
     <section class="card">
       <h1>{esc(name)}（{esc(code)}）股息率与分红分析</h1>
-      <div class="meta"><span class="pill">{esc(mkt)}</span><span class="pill">{esc(ind)}</span><span>行情日期 {esc(dt)}</span><span>{esc(consec_txt)}</span></div>
+      <div class="meta">{pills_html}<span>行情日期 {esc(dt)}</span><span>{esc(consec_txt)}</span></div>
       <div class="kpis">
         <div class="kpi"><div class="k">最新收盘价</div><div class="v">{esc(price)} <small style="font-size:13px;font-weight:500">{esc(unit)}</small></div><div class="s">日线收盘参考</div></div>
         <div class="kpi"><div class="k">当前股息率</div><div class="v gold">{esc(yld)}</div><div class="s">按最新分红基准测算</div></div>
@@ -242,6 +290,7 @@ def render_stock_seo_page(st, detail, peers):
         <a class="btn" href="../../">浏览全部 {len(pool["stocks"])} 只红利标的</a>
       </div>
     </section>
+    {etf_extra_html}
     {health_html}
     {annual_html}
     {peers_html}
@@ -391,6 +440,7 @@ sitemap_urls = [
     (f"{SITE_ORIGIN}/", updated_date, "daily", "1.0"),
     (f"{SITE_ORIGIN}/learn/", updated_date, "weekly", "0.9"),
 ]
+pool_codes = {s["code"] for s in pool["stocks"]}
 stock_pages = 0
 for st in pool["stocks"]:
     code = st["code"]
@@ -399,7 +449,7 @@ for st in pool["stocks"]:
     peers = [p for p in by_ind.get(st.get("industry", ""), []) if p["code"] != code][:8]
     sdir = out / "stock" / code
     sdir.mkdir(parents=True, exist_ok=True)
-    (sdir / "index.html").write_text(render_stock_seo_page(st, detail, peers), encoding="utf-8")
+    (sdir / "index.html").write_text(render_stock_seo_page(st, detail, peers, pool_codes), encoding="utf-8")
     sitemap_urls.append((f"{SITE_ORIGIN}/stock/{code}/", st.get("date") or updated_date, "daily", "0.8"))
     stock_pages += 1
 

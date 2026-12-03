@@ -802,8 +802,8 @@ const qualityOf=s=>{
 const redNames=s=>{const l=lightsOf(s); return l?Object.keys(HN).filter(k=>l[k]==="r").map(k=>HN[k]):[]};
 function dividendBasis(d){
   if(d.normalized) return "近 3 个完整财年平均";
-  if(d.industry==="ETF"||(d.market&&d.market!=="a")) return "最近 365 天已除息合计";
-  return d.base_year?`${d.base_year} 完整财年`:"最近一个完整财年";
+  if(d.base_year) return `${d.base_year} 完整财年`;
+  return "最近 365 天已除息合计";
 }
 function detailSummary(d){
   const z=d.zones, quality=qualityOf(d);
@@ -1406,10 +1406,10 @@ function renderDetail(d){
         <p class="note">近${num(d.ret.years,1)}年：股价 ${pct(d.ret.price,0)}（年化 ${pct(d.ret.price_cagr,1)}），含息 ${pct(d.ret.total,0)}（年化 ${pct(d.ret.total_cagr,1)}），分红贡献约 ${pct((d.ret.total_cagr||0)-(d.ret.price_cagr||0),1)}/年。</p></div>
       <div class="card is-mob-active" data-dc-pane="yield"><h2>股息率走势（近 5 年）</h2>
         ${z?lineChart([{name:"股息率",color:"var(--c1)",data:ys.map(m=>m[1])},{name:`买入线（≥${pct(d.ttm_dps/z.buy,2)} / ≤${px(z.buy)}）`,color:"var(--buy)",dash:1,w:1.5,data:ys.map(()=>d.ttm_dps/z.buy)},{name:`近5年中位数 ${pct(z.y["50"],2)}`,color:"var(--mute)",dash:1,w:1.5,data:ys.map(()=>z.y["50"])},{name:`高位线（≤${pct(d.ttm_dps/z.profit,2)} / ≥${px(z.profit)}）`,color:"var(--profit)",dash:1,w:1.5,data:ys.map(()=>d.ttm_dps/z.profit)}],ys.map(m=>m[0]),{fmt:v=>pct(v,1),tipfmt:v=>pct(v,2)}):'<div class="empty">数据不足</div>'}
-        <p class="note sx-note-row"><span>股息率越高越便宜，买入线在上、高位线在下。</span>${infoBtn("历年股息率口径",`股息率 = ${d.normalized?"近 3 个完整财年平均分红":(d.industry==="ETF"||(d.market&&d.market!=="a"))?"近 12 个月分红":"上一完整财年分红"} ÷ 当时股价。买入线与高位线按当前分红折算，会随你的要求股息率实时变化。`,"计算口径")}</p></div>
+        <p class="note sx-note-row"><span>股息率越高越便宜，买入线在上、高位线在下。</span>${infoBtn("历年股息率口径",`股息率 = ${d.normalized?"近 3 个完整财年平均分红":d.base_year?"上一完整财年分红":"近 12 个月分红"} ÷ 当时股价。买入线与高位线按当前分红折算，会随你的要求股息率实时变化。`,"计算口径")}</p></div>
     </div>
     <div class="grid g2">
-      <div class="card" data-dc-pane="annual"><h2>${d.industry==="ETF"?"每年每份分红（按除息日所在年份）":(d.market&&d.market!=="a")?"每年每股分红（按除息日所在年份）":"每年每股分红（按所属财年）"}</h2>
+      <div class="card" data-dc-pane="annual"><h2>${d.industry==="ETF"?"每年每份分红（按除息日所在年份）":d.base_year?"每年每股分红（按所属财年）":"每年每股分红（按除息日所在年份）"}</h2>
         ${barChart(d.annual.map(a=>({label:String(a.year).slice(2),v:a.dps,partial:a.partial,sub:a.n+"次"+(a.yield!=null?" · 当年末股息率 "+pct(a.yield):"")+(a.payout!=null?" · 分红率 "+pct(a.payout,0):"")})),{fmt:v=>num(v,2)})}
         <p class="note">浅色为尚未分完的财年。</p></div>
       <div class="card" data-dc-pane="rhythm"><h2>分红节奏</h2>

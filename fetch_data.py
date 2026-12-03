@@ -325,9 +325,17 @@ def load_prices(code, start, today, min_date=None):
 def compute(code, name, industry, today, min_date=None):
     is_etf = industry == "ETF"
     mk = datasrc.kind(code)                 # a / b / hk
-    rolling = is_etf or mk != "a"           # ETF、B 股、港股没有统一财年:分红基准用「最近 365 天已除息的分红合计」
     ccy = datasrc.ccy_of(code)
     div = datasrc.fetch_etf_dividends(code) if is_etf else datasrc.fetch_dividends(code)
+    # A 股与近 2 年有 12 月完整财年报告期的港股，统一按「所属完整财年」归集分红，
+    # 避免首次新增中期分红或除息日提前/推后导致 365 天 TTM 窗口叠加 1.5~2 年分红（或漏算中期分红）；
+    # B 股（数据源报告期口径不统一）、ETF 及非 12 月财年/季分红港股（如汇丰）使用最近 365 天已除息合计。
+    has_recent_fy12 = (not is_etf) and (mk in ("a", "hk")) and any(
+        r["ex"] and r["ex"] <= today and r["cash10"] > 0 and r["period"]
+        and r["period"].month == 12 and r["period"].year >= today.year - 2
+        for r in div
+    )
+    rolling = is_etf or mk == "b" or (mk == "hk" and not has_recent_fy12)
     start = add_years(today, -(YEARS + 1))
     raw = load_prices(code, start, today, min_date=min_date)
     lim10 = add_years(today, -YEARS)
@@ -393,6 +401,10 @@ def compute(code, name, industry, today, min_date=None):
                 y = r["period"].year
                 fy_done[y] = max(fy_done.get(y, r["ex"]), r["ex"])  # 财年分完的日期=年度分红除息日
         steps = sorted((d, fy_dps[y], y) for y, d in fy_done.items())
+        # 若某只股票已连续超过 540 天无任何除息分红（如停分红多年），基准归零，不再沿用陈年分红
+        last_ex_all = max((r["ex"] for r in exec_rows), default=None)
+        if steps and last_ex_all and (today - last_ex_all).days > 540:
+            steps.append((last_ex_all + timedelta(days=540), 0.0, None))
         cd = [t[0] for t in steps]
         if steps:
             vals = [t[1] for t in steps]

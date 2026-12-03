@@ -54,7 +54,7 @@ async () => {
   }
   location.hash = '#/';
   await until(()=>document.querySelector('#mkseg'), '股票池筛选');
-  for (const mk of ['a', 'b', 'hk', '']) {
+  for (const mk of ['a', 'hk', 'etf', '']) {
     need('#mkseg [data-mk="' + mk + '"]').click(); await wait(250);
     for (const st of ['focus', 'pick', '', 's0', 's1', 's2', 's3', 's4']) {
       need('.chip[data-st="' + st + '"]').click(); await wait(150); chk('pool ' + mk + '/' + st); overflow('pool '+mk+'/'+st);

@@ -2113,10 +2113,10 @@ dialog::backdrop { background: var(--sx-scrim); backdrop-filter: blur(6px); }
   .totop { right: 14px; bottom: calc(82px + env(safe-area-inset-bottom)); }
   #guideback { bottom: calc(86px + env(safe-area-inset-bottom)); }
   .sx-pool-head { flex-wrap: nowrap; height: 40px; min-height: 40px; gap: 4px; margin-bottom: 10px; }
-  .sx-pool-head h2 { position: relative; z-index: 1; flex: none; width: 80px; font-size: 22px; line-height: 40px; white-space: nowrap; }
-  .sx-pool-tools { flex-wrap: nowrap; gap: 6px; flex: 1; height: 40px; }
+  .sx-pool-head h2 { position: relative; z-index: 1; flex: none; width: 66px; font-size: 20px; line-height: 40px; white-space: nowrap; }
+  .sx-pool-tools { flex-wrap: nowrap; gap: 4px; flex: 1; height: 40px; }
   #mkseg { gap: 0; padding: 2px; max-width: 100%; width: auto; transition: opacity 160ms ease, transform var(--sx-time) var(--sx-ease); }
-  #mkseg button { min-width: 34px; min-height: 34px; padding: 4px 7px; gap: 0; font-size: 12px; }
+  #mkseg button { min-width: 30px; min-height: 34px; padding: 4px 6px; gap: 0; font-size: 11.5px; }
   #mkseg .mkn { display: none; }
   .sx-market-full { display: none; }
   .sx-market-short { display: inline; }
@@ -2127,7 +2127,7 @@ dialog::backdrop { background: var(--sx-scrim); backdrop-filter: blur(6px); }
     z-index: 3;
     inset: 0 0 auto auto;
     display: flex;
-    width: calc(100% - 84px);
+    width: calc(100% - 70px);
     max-width: none;
     height: 40px;
     margin: 0;
@@ -5219,4 +5219,327 @@ textarea,
 .sx-rev-tag.unk {
   background: var(--none-bg);
   color: var(--mute);
+}
+
+/* ---------- ETF 详情页：前十大重仓股 ---------- */
+.sx-eh-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 10px;
+}
+.sx-eh-head h2 {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sx-eh-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.sx-eh-meta b {
+  color: var(--ink);
+  font-weight: 650;
+}
+.sx-eh-list {
+  display: flex;
+  flex-direction: column;
+}
+.sx-eh-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 130px 14px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 8px;
+  margin: 0 -8px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 10px;
+  transition: background-color 140ms ease;
+}
+.sx-eh-row:last-child {
+  border-bottom: 0;
+}
+.sx-eh-row.is-in {
+  cursor: pointer;
+}
+.sx-eh-row.is-in:hover {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.sx-eh-rk {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mute);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.sx-eh-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.sx-eh-top {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.sx-eh-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+a.sx-eh-name:hover {
+  color: var(--accent);
+  text-decoration: none;
+}
+.sx-eh-code {
+  font-size: 12px;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.sx-eh-pool {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--mute);
+  flex: none;
+}
+.sx-eh-pool.is-out {
+  font-size: 11px;
+  opacity: 0.55;
+}
+.sx-eh-yld {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sx-eh-yld b {
+  color: var(--accent);
+  font-weight: 650;
+}
+.sx-eh-pool .dots {
+  gap: 3px;
+}
+.sx-eh-pool .dot {
+  width: 9px;
+  height: 9px;
+}
+.sx-eh-wt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.sx-eh-wtv {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.sx-eh-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--none-bg);
+  overflow: hidden;
+}
+.sx-eh-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--sx-gold-grad);
+}
+.sx-eh-go {
+  color: var(--mute);
+  font-size: 16px;
+  line-height: 1;
+  text-align: right;
+}
+.sx-eh-go.is-empty {
+  visibility: hidden;
+}
+@media (max-width: 620px) {
+  .sx-eh-row {
+    grid-template-columns: 18px minmax(0, 1fr) 74px 12px;
+    gap: 8px;
+    padding: 9px 4px;
+    margin: 0 -4px;
+  }
+  .sx-eh-info {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .sx-eh-name {
+    font-size: 13.5px;
+  }
+  .sx-eh-pool {
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  .sx-eh-pool .dot {
+    width: 8px;
+    height: 8px;
+  }
+  .sx-eh-wtv {
+    font-size: 13px;
+  }
+}
+
+/* ---------- ETF 独立视图：隐藏「体检不适用」列 ---------- */
+table.pool.is-etf-view th[data-k="health"],
+table.pool.is-etf-view td.sx-health-cell {
+  display: none !important;
+}
+@media (max-width: 620px) {
+  table.pool.is-etf-view tr.row td.vtd {
+    padding-right: 0;
+  }
+  table.pool.is-etf-view .vtd .sx-risk-wrap {
+    width: 100%;
+  }
+  table.pool.is-etf-view .vtd .pbar {
+    max-width: 200px;
+  }
+}
+
+/* ---------- A+H 对照卡片头部与跳转按钮 ---------- */
+.sx-ah-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.sx-ah-head h2 {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sx-ah-switch {
+  flex: none;
+  color: var(--accent) !important;
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  background: color-mix(in srgb, var(--accent) 7%, var(--card));
+  text-decoration: none !important;
+  min-height: 30px !important;
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+}
+.sx-ah-switch:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, var(--card));
+}
+.sx-ah-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-right: 2px;
+  flex: none;
+}
+.sx-ah-trio .kpi.is-cur .k b {
+  color: var(--accent);
+}
+.sx-ah-trio .k {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+/* ---------- ETF 详情页：6 格基金概况（桌面与手机均 3 列 × 2 排） ---------- */
+.sx-ep-card h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sx-ep-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.sx-ep-item {
+  background: var(--none-bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 11px 13px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sx-ep-k {
+  font-size: 11.5px;
+  color: var(--mute);
+  line-height: 1.3;
+}
+.sx-ep-v {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+.sx-ep-v.is-text {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sx-ep-s {
+  font-size: 11px;
+  color: var(--mute);
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 620px) {
+  .sx-ep-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .sx-ep-item {
+    padding: 8px 8px;
+    border-radius: 10px;
+    gap: 2px;
+  }
+  .sx-ep-k {
+    font-size: 10.5px;
+  }
+  .sx-ep-v {
+    font-size: 14px;
+  }
+  .sx-ep-v.is-text {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  .sx-ep-s {
+    font-size: 10px;
+  }
 }

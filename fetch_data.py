@@ -605,6 +605,19 @@ def compute(code, name, industry, today, min_date=None):
         tech = compute_tech(px_dates, hfq)
     except Exception as e:
         print("  tech FAIL", code, str(e)[:80], flush=True); tech = None
+    etf_holdings = None
+    etf_profile = None
+    if is_etf:
+        try:
+            etf_holdings = datasrc.fetch_etf_holdings(code)
+        except Exception as e:
+            print("  etf_holdings FAIL", code, str(e)[:80], flush=True)
+            etf_holdings = None
+        try:
+            etf_profile = datasrc.fetch_etf_profile(code)
+        except Exception as e:
+            print("  etf_profile FAIL", code, str(e)[:80], flush=True)
+            etf_profile = None
     detail = {
         "health": health, "tech": tech, "code": code, "name": name, "industry": industry,
         "market": mk, "ccy": ccy, "fx": datasrc.fx_rate(ccy),
@@ -620,6 +633,10 @@ def compute(code, name, industry, today, min_date=None):
         "forward": forward, "base_year": base_year,
         "avg3_dps": avg3_now, "zones_avg_y": zones_avg_y, "yield_series_avg": yield_series_avg,
     }
+    if etf_holdings:
+        detail["etf_holdings"] = etf_holdings
+    if etf_profile:
+        detail["etf_profile"] = etf_profile
     (DATA / "stocks").mkdir(parents=True, exist_ok=True)
     (DATA / "stocks" / f"{code}.json").write_text(json.dumps(detail, ensure_ascii=False, default=float), encoding="utf-8")
 

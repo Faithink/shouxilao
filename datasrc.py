@@ -23,7 +23,7 @@ UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit
 
 
 # 各站点两次请求之间的最小间隔(秒),避免被限流
-_MIN_GAP = {"money.finance.sina.com.cn": 0.4, "web.ifzq.gtimg.cn": 1.2, "datacenter-web.eastmoney.com": 0.25, "quotes.sina.cn": 0.35, "push2his.eastmoney.com": 0.3}
+_MIN_GAP = {"money.finance.sina.com.cn": 0.4, "web.ifzq.gtimg.cn": 1.2, "datacenter-web.eastmoney.com": 0.25, "quotes.sina.cn": 0.35, "push2his.eastmoney.com": 0.3, "fundf10.eastmoney.com": 0.25}
 _last_req = {}
 
 # 快速刷新:分红、财务这类慢且不常变的数据,TTL 秒内优先用本地缓存(0 = 总是联网取,完整刷新用)
@@ -271,6 +271,109 @@ def fetch_etf_dividends(code):
     return out
 
 
+def fetch_etf_holdings(code):
+    """ETF 最新一期前十大重仓股(东方财富基金持仓明细):
+    返回 {"quarter": "2026年3季度", "items": [{"code": "601088", "name": "中国神华", "weight": 3.21}, ...]} 或 None。"""
+    import html as _html
+    import re
+    url = f"https://fundf10.eastmoney.com/FundArchivesDatas.aspx?type=jjcc&code={code}&topline=10&year=&month="
+    headers = {**UA, "Referer": f"https://fundf10.eastmoney.com/ccmx_{code}.html"}
+    text = None
+    for i in range(4):
+        try:
+            _throttle(url)
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=20, context=_CTX) as r:
+                text = r.read().decode("utf-8", "ignore")
+            break
+        except Exception:
+            time.sleep(2 * (i + 1))
+    if not text:
+        return None
+    qm = re.search(r"(\d{4}年\d季度)", text)
+    quarter = qm.group(1) if qm else None
+    tb = re.search(r"<tbody>(.*?)</tbody>", text, re.S | re.I)
+    body = tb.group(1) if tb else text
+    items = []
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", body, re.S | re.I):
+        m = re.search(
+            r"<td[^>]*>\s*\d+\s*</td>\s*<td[^>]*><a[^>]*>(\d{5,6})</a></td>\s*<td[^>]*><a[^>]*>([^<]+)</a></td>.*?<td[^>]*>([\d.]+)%</td>",
+            tr,
+            re.S | re.I,
+        )
+        if not m:
+            continue
+        c, nm, w = m.group(1).strip(), _html.unescape(m.group(2)).strip(), _float(m.group(3))
+        if c and nm and w is not None:
+            items.append({"code": c, "name": nm, "weight": round(w, 2)})
+        if len(items) >= 10:
+            break
+    if not items:
+        return None
+    return {"quarter": quarter, "items": items}
+
+
+def fetch_etf_profile(code):
+    """ETF 基本概况(东方财富基金档案 jbgk):规模、费率、跟踪指数、成立日期、成立来分红次数与累计金额。"""
+    import html as _html
+    import re
+    url = f"https://fundf10.eastmoney.com/jbgk_{code}.html"
+    text = None
+    for i in range(4):
+        try:
+            _throttle(url)
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=20, context=_CTX) as r:
+                text = r.read().decode("utf-8", "ignore")
+            break
+        except Exception:
+            time.sleep(2 * (i + 1))
+    if not text:
+        return None
+    kv = {}
+    for k, v in re.findall(r"<th[^>]*>(.*?)</th>\s*<td[^>]*>(.*?)</td>", text, re.S | re.I):
+        kk = re.sub(r"<.*?>|\s+|&nbsp;", "", k)
+        vv = _html.unescape(re.sub(r"<.*?>", "", v)).strip()
+        if kk and len(kk) <= 20:
+            kv[kk] = vv
+    out = {}
+    # 净资产规模: "312.87亿元（截止至：2026年09月30日）"
+    sc = kv.get("资产规模") or kv.get("净资产规模") or ""
+    m = re.search(r"([\d.]+)\s*亿元", sc)
+    if m:
+        out["scale"] = round(float(m.group(1)), 2)
+    dm = re.search(r"(\d{4})[年-](\d{2})[月-](\d{2})", sc)
+    if dm:
+        out["scale_date"] = f"{dm.group(1)}-{dm.group(2)}-{dm.group(3)}"
+    # 成立日期: "2018年12月19日 / 6.836亿份"
+    inc = kv.get("成立日期/规模") or kv.get("成立日期") or ""
+    im = re.search(r"(\d{4})[年-](\d{2})[月-](\d{2})", inc)
+    if im:
+        out["inception"] = f"{im.group(1)}-{im.group(2)}-{im.group(3)}"
+    # 管理费率 / 托管费率
+    mf = re.search(r"([\d.]+)%", kv.get("管理费率") or "")
+    cf = re.search(r"([\d.]+)%", kv.get("托管费率") or "")
+    if mf:
+        out["mgmt_fee"] = round(float(mf.group(1)), 2)
+    if cf:
+        out["cust_fee"] = round(float(cf.group(1)), 2)
+    if "mgmt_fee" in out or "cust_fee" in out:
+        out["total_fee"] = round(out.get("mgmt_fee", 0.0) + out.get("cust_fee", 0.0), 2)
+    # 跟踪标的
+    idx = (kv.get("跟踪标的") or "").strip()
+    if idx and idx != "---":
+        out["index_name"] = idx
+    # 成立来分红: "每份累计0.07元（19次）"
+    dv = kv.get("成立来分红") or ""
+    dc = re.search(r"(\d+)\s*次", dv)
+    dt = re.search(r"累计\s*([\d.]+)\s*元", dv)
+    if dc:
+        out["div_count"] = int(dc.group(1))
+    if dt:
+        out["div_total"] = round(float(dt.group(1)), 4)
+    return out or None
+
+
 # B 股和同公司的 A 股共用财务报表(人民币):体检用 A 股代码取财务数据。沪 B 与 A 的代码没有规律,逐个对应;其余深 B 是 20xxxx→00xxxx、201xxx→001xxx。
 B_TO_A = {"900905": "600612"}
 
@@ -513,4 +616,6 @@ def _slow_cached(name, fn):
 fetch_dividends = _slow_cached("div", fetch_dividends)
 fetch_finance = _slow_cached("fin", fetch_finance)
 fetch_etf_dividends = _slow_cached("etfdiv", fetch_etf_dividends)
+fetch_etf_holdings = _slow_cached("etfhold", fetch_etf_holdings)
+fetch_etf_profile = _slow_cached("etfprof", fetch_etf_profile)
 fetch_hk_finance = _slow_cached("hkfin", fetch_hk_finance)

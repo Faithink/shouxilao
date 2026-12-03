@@ -815,7 +815,7 @@ function detailSummary(d){
   const low=unconf(d), checks=[];
   if(low.length) checks.push(`低位待确认：${low.join("、")}`);
   if(isRich(d)&&!low.includes("自身历史不算便宜")) checks.push("股息率低于自身近 5 年中位数");
-  if(distrust(d)) checks.push("股价跌幅较大，留意盈利是否恶化");
+  if(distrust(d)) checks.push(d.industry==="ETF"?"价格跌幅较大，留意跟踪指数与分红变化":"股价跌幅较大，留意盈利是否恶化");
   const unit=d.industry==="ETF"?"份":"股";
   return `<div><b>价格判断</b> · ${z?`股息率 ${pct(d.yield)}，${d.price<=z.buy?"达到":"未达到"}你的要求 ${pct(d.floor,2)}。`:"历史数据不足，暂无法给出价格区间。"}${checks.length?` ${checks.join("；")}。`:""}</div>
     <div><b>分红基准</b> · ${d.ttm_dps>0?`${num(d.ttm_dps,3)} ${cu(d)}/${unit}（${dividendBasis(d)}）`:"数据不足"}</div>
@@ -1095,7 +1095,7 @@ function poolRiskEntries(s){
   const list=[], uc=unconf(s), low=ORDER[s.status]<=1, fake=low&&fakeDiv(s), reds=low?qRedShow(s):[];
   if(fake){const p=Math.round(poOf(s)*100); list.push({tag:`分红率${p}%`,detail:`分红率 ${p}%（分的比赚的多，高股息难持续）`})}
   if(reds.length){list.push({tag:reds.length>1?`体检${reds.length}红灯`:`${reds[0].slice(0,2)}红灯`,detail:`体检红灯：${reds.join("、")}（建议看详情财报）`})}
-  if(distrust(s)){list.push({tag:"股价大跌",detail:"股价跌幅较大，先核查盈利是否恶化"})}
+  if(distrust(s)){list.push(s.industry==="ETF"?{tag:"价格大跌",detail:"价格跌幅较大，留意跟踪指数与分红变化"}:{tag:"股价大跌",detail:"股价跌幅较大，先核查盈利是否恶化"})}
   if(isRich(s)||uc.includes("自身历史不算便宜")){list.push({tag:"低于5年中位数",detail:"股息率低于自身近 5 年中位数（相对历史不算便宜）"})}
   if(uc.includes("利差不足")){list.push({tag:"利差偏低",detail:"股息率相对国债利差不足 2.75 个百分点"})}
   if(uc.includes("分红持续性需核查")&&!fake){list.push({tag:"分红需核查",detail:"个股存在额外风险项，分红持续性需核查"})}
@@ -1120,10 +1120,10 @@ function togglePoolRisk(btn){
 function renderPool(restoreFocus=""){
   if(!state.pool) return;
   const savedStrip={market:$("#mkseg")?.scrollLeft||0,scope:$(".sx-filter-card>.chips")?.scrollLeft||0,industry:$("#indstrip")?.scrollLeft||0};
-  // 市场筛选:A 股(含 ETF)/ B 股 / 港股;默认只看 A 股;搜索时跨市场找
-  const mkOf=s=>s.market||"a", mkSel=state.f.mk??(()=>{try{return localStorage.getItem("mk")??"a"}catch(e){return "a"}})(), mkCnt=k=>state.pool.stocks.filter(s=>k===""||mkOf(s)===k).length;
+  // 市场筛选:A 股 / B 股 / 港股 / ETF / 全部;默认只看 A 股;搜索时跨市场找
+  const mkOf=s=>s.industry==="ETF"?"etf":(s.market||"a"), mkSel=state.f.mk??(()=>{try{return localStorage.getItem("mk")??"a"}catch(e){return "a"}})(), mkCnt=k=>state.pool.stocks.filter(s=>k===""||mkOf(s)===k).length;
   const P={...state.pool, stocks:state.pool.stocks.filter(s=>!mkSel||mkOf(s)===mkSel)};
-  const hasMk=mkCnt("b")>0||mkCnt("hk")>0;
+  const hasMk=mkCnt("b")>0||mkCnt("hk")>0||mkCnt("etf")>0;
   let {ind,st}=state.f, grp=GROUPS[st];
   const held=new Set(applySells(state.holdings).active.map(l=>l.code)), fav=favSet();
   const mine=s=>fav.has(s.code)||held.has(s.code);
@@ -1152,18 +1152,18 @@ function renderPool(restoreFocus=""){
         <td class="sx-health-cell"><button type="button" class="sx-health" data-health="${s.code}" aria-haspopup="dialog" aria-label="${ShouxiUI.escape(s.name)}，公司体检：${Object.entries(lightsOf(s)||{}).map(([k,v])=>HN[k]+(LVT[v]||"数据不足")).join("，")||"不适用或数据不足"}"><span class="sx-health-caption">体检</span>${dotsOf(s)}</button></td>
         <td class="sx-reference"><span class="sx-reference-state">${refStateHtml}</span><span class="sx-reference-value"><span class="sx-reference-prefix">参考价</span>${z?`≤ <b>${px(z.buy)}</b><span class="sx-unit"> ${cu(s)}</span>`:"–"}</span></td></tr>`}).join("");
   $("#main").innerHTML=`
-  <div class="sx-pool-head"><h2>股票池</h2><div class="sx-pool-tools">${hasMk?`<div class="seg" id="mkseg" aria-label="股票市场">${[["a","A 股","A股"],["b","B 股","B股"],["hk","港股","港股"],["","全部","全部"]].filter(([k])=>k==="a"||k===""||mkCnt(k)).map(([k,t,short])=>`<button type="button" data-mk="${k}" class="${mkSel===k?"on":""}" aria-label="${t}"><span class="sx-market-full">${t}</span><span class="sx-market-short">${short}</span><span class="mkn">${mkCnt(k)}</span></button>`).join("")}</div>`:""}<button type="button" class="sx-search-toggle" aria-label="搜索股票" aria-expanded="false" aria-controls="sx-pool-search">${ShouxiUI.icon("search")}</button></div><label class="sx-search" id="sx-pool-search">${ShouxiUI.icon("search")}<input id="fq" type="search" aria-label="搜索名称、代码或拼音" placeholder="名称 / 代码 / 拼音" autocomplete="off"><button type="button" class="sx-search-clear" aria-label="清空搜索">${ShouxiUI.icon("x")}</button><button type="button" class="sx-search-close" aria-label="清空并收起搜索">${ShouxiUI.icon("x")}</button></label></div>
+  <div class="sx-pool-head"><h2>股票池</h2><div class="sx-pool-tools">${hasMk?`<div class="seg" id="mkseg" aria-label="股票市场">${[["a","A 股","A股"],["b","B 股","B股"],["hk","港股","港股"],["etf","ETF","ETF"],["","全部","全部"]].filter(([k])=>k==="a"||k===""||mkCnt(k)).map(([k,t,short])=>`<button type="button" data-mk="${k}" class="${mkSel===k?"on":""}" aria-label="${t}"><span class="sx-market-full">${t}</span><span class="sx-market-short">${short}</span><span class="mkn">${mkCnt(k)}</span></button>`).join("")}</div>`:""}<button type="button" class="sx-search-toggle" aria-label="搜索股票" aria-expanded="false" aria-controls="sx-pool-search">${ShouxiUI.icon("search")}</button></div><label class="sx-search" id="sx-pool-search">${ShouxiUI.icon("search")}<input id="fq" type="search" aria-label="搜索名称、代码或拼音" placeholder="名称 / 代码 / 拼音" autocomplete="off"><button type="button" class="sx-search-clear" aria-label="清空搜索">${ShouxiUI.icon("x")}</button><button type="button" class="sx-search-close" aria-label="清空并收起搜索">${ShouxiUI.icon("x")}</button></label></div>
   <div class="sx-filter-card" data-pool-filter><div class="chips">
     <button class="chip focus ${st==="focus"?"on":""}" data-st="focus">${filterLabel("★ 自选",P.stocks.filter(mine).length)}</button>
     <button class="chip focus ${st==="pick"?"on":""}" data-st="pick" title="按客观规则筛入：价格偏低或低位、分红和盈利体检数据齐全、质量项无红灯、区间可信（仅作观察，非推荐）">${filterLabel("观察",P.stocks.filter(isFocus).length)}</button>
     <button class="chip ${st===""?"on":""}" data-st="">${filterLabel("全部",P.stocks.length)}</button>
     <span class="sx-scope-divider" aria-hidden="true"></span>${Object.entries(GROUPS).map(([k,g])=>`<button class="chip ${g.cls} ${st===k?"on":""}" data-st="${k}">${filterLabel(g.label,cnt(k))}</button>`).join("")}
   </div>
-  <div class="indstrip" id="indstrip">${indInner()}</div></div>
-  <div class="sx-results"><span class="sub" id="pool-count" aria-live="polite"></span><span class="sub sx-quote-date">${poolLatest()?"行情 "+poolLatest():""}</span>      <select class="msort" id="msort" aria-label="排序方式">${[["verdict","价格位置"],["yield","股息率"],["health","体检"],["name","名称"],["price","现价"],["buy","参考价"]].map(([k,t])=>`<option value="${k}" ${state.sort.key===k?"selected":""}>${t}</option>`).join("")}</select>
+  <div class="indstrip" id="indstrip"${mkSel==="etf"?" hidden":""}>${indInner()}</div></div>
+  <div class="sx-results"><span class="sub" id="pool-count" aria-live="polite"></span><span class="sub sx-quote-date">${poolLatest()?"行情 "+poolLatest():""}</span>      <select class="msort" id="msort" aria-label="排序方式">${[["verdict","价格位置"],["yield","股息率"],["health","体检"],["name","名称"],["price","现价"],["buy","参考价"]].filter(([k])=>!(mkSel==="etf"&&k==="health")).map(([k,t])=>`<option value="${k}" ${state.sort.key===k?"selected":""}>${t}</option>`).join("")}</select>
       <button type="button" class="btn sm sx-sort-direction" aria-label="切换排序方向">${state.sort.dir>0?"升序 ↑":"降序 ↓"}</button>
     </div>
-  <div class="card sx-pool-card"><div class="tablewrap"><table class="pool">
+  <div class="card sx-pool-card"><div class="tablewrap"><table class="pool${mkSel==="etf"?" is-etf-view":""}">
       <thead><tr>${COLS.map(([k,t])=>k==="fav"?'<th class="favtd"></th>':`<th data-k="${k}" class="${k==="name"?"l":""}">${t}${state.sort.key===k?(dir>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead>
       <tbody id="tb">${rowsHtml(rows)}</tbody></table></div>
   </div>
@@ -1244,18 +1244,91 @@ function miniLine(ser,med,color){
 const gauge=(label,pc)=>pc==null?`<div class="gauge"><div class="gl">${label}：历史分位不可用</div></div>`:`<div class="gauge"><div class="gl">${label} · 高于自身近5年 <b>${Math.round(pc*100)}%</b> 的时间</div><div class="gbar"><i style="left:${Math.max(1,Math.min(99,pc*100))}%"></i></div><div class="gs"><span>便宜</span><span>贵</span></div></div>`;
 
 /* ---------- A+H 对照:同一家公司在 A 股和港股的价格、股息率 ---------- */
-const AH=[["601088","01088"],["600941","00941"],["601398","01398"],["601939","00939"],["600036","03968"],["601318","02318"],["601601","02601"],["601898","01898"],["601728","00728"],["600028","00386"],["601857","00857"],["600938","00883"],["601899","02899"],["601288","01288"],["601988","03988"],["601328","03328"],["601919","01919"],["600011","00902"],["600690","06690"],["600660","03606"],["600377","00177"]];
+const AH=[["601088","01088"],["600941","00941"],["601398","01398"],["601939","00939"],["600036","03968"],["601318","02318"],["601601","02601"],["601898","01898"],["601728","00728"],["600028","00386"],["601857","00857"],["600938","00883"],["601899","02899"],["601288","01288"],["601988","03988"],["601328","03328"],["601919","01919"],["600011","00902"],["600690","06690"],["600660","03606"],["600377","00177"],["601390","00390"]];
 function ahCard(d){
   const pr=AH.find(p=>p.includes(d.code)); if(!pr) return "";
   const P=state.pool.stocks, a=P.find(x=>x.code===pr[0]), h=P.find(x=>x.code===pr[1]); if(!a||!h) return "";
   const hc=h.price*(h.fx||1), prem=hc/a.price-1, dy=h.yield-a.yield;
-  const lk=(x,t)=>x.code===d.code?`<b>${t}</b>`:`<a href="#/stock/${x.code}">${t}</a>`;
-  return `<div class="card"><h2>A+H 对照 ${infoBtn("A+H 对照说明","H 股折价越大，同等分红对应的税前股息率越高。注意：港股通个人分红通常扣 20% 红利税，A 股持股满 1 年免税；H 股另受汇率波动影响。")}</h2>
+  const isA=d.code===a.code, other=isA?h:a, otherLab=isA?"H 股":"A 股";
+  return `<div class="card sx-ah-card"><div class="sx-ah-head"><h2>A+H 对照 ${infoBtn("A+H 对照说明","H 股折价越大，同等分红对应的税前股息率越高。注意：港股通个人分红通常扣 20% 红利税，A 股持股满 1 年免税；H 股另受汇率波动影响。")}</h2><a class="btn sm sx-ah-switch" href="#/stock/${other.code}" data-ah-code="${other.code}">查看 ${otherLab} ›</a></div>
     <div class="sx-detail-trio sx-ah-trio">
-      <div class="kpi"><div class="k">${lk(a,"A 股")} ${a.code}</div><div class="v">${px(a.price)}<small> 元</small></div><div class="sub">息率 ${pct(a.yield)}<br>${lab(a)}</div></div>
-      <div class="kpi"><div class="k">${lk(h,"H 股")} ${h.code}</div><div class="v">${px(h.price)}<small> 港元</small></div><div class="sub">折 ${px(hc)} 元<br>息率 ${pct(h.yield)}</div></div>
-      <div class="kpi"><div class="k">H 相对 A</div><div class="v ${prem<0?"up":"dn"}">${prem<0?"折价":"溢价"} ${Math.abs(prem*100).toFixed(1)}%</div><div class="sub">息率${dy>=0?"高":"低"} ${Math.abs(dy*100).toFixed(2)} 个百分点<br>（税前）</div></div>
+      <div class="kpi${isA?" is-cur":""}"><div class="k">${isA?'<i class="sx-ah-dot" aria-hidden="true"></i>':""}<b>A 股</b> ${a.code}</div><div class="v">${px(a.price)}<small> 元</small></div><div class="sub">息率 ${pct(a.yield)}<br>${lab(a)}</div></div>
+      <div class="kpi${!isA?" is-cur":""}"><div class="k">${!isA?'<i class="sx-ah-dot" aria-hidden="true"></i>':""}<b>H 股</b> ${h.code}</div><div class="v">${px(h.price)}<small> 港元</small></div><div class="sub">折 ${px(hc)} 元<br>息率 ${pct(h.yield)}</div></div>
+      <div class="kpi"><div class="k">H 相对 A</div><div class="v ${prem<0?"up":"dn"}">${prem<0?"折价":"溢价"} ${Math.abs(prem*100).toFixed(1)}%</div><div class="sub">息率${dy>=0?"高":"低"} ${Math.abs(dy*100).toFixed(2)} 个点<br>（税前）</div></div>
     </div></div>`;
+}
+/* ---------- ETF 基金概况(6 项专属指标:规模、综合费率、前十集中度、运作年限、历史派息、跟踪指数) ---------- */
+function etfProfileCard(d){
+  if(d.industry!=="ETF") return "";
+  const p=d.etf_profile||{}, eh=d.etf_holdings;
+  const hasAny=p.scale!=null||p.total_fee!=null||p.inception||p.index_name||p.div_count!=null||(eh&&eh.items&&eh.items.length);
+  if(!hasAny) return "";
+  const scaleVal=p.scale!=null?(p.scale>=100?p.scale.toFixed(1):p.scale.toFixed(2))+"亿":"–";
+  const scaleSub=p.scale_date?`截至 ${p.scale_date.slice(0,7)}`:"最新规模";
+  const feeVal=p.total_fee!=null?p.total_fee.toFixed(2)+"%":"–";
+  const feeSub=(p.mgmt_fee!=null&&p.cust_fee!=null)?`管${p.mgmt_fee.toFixed(2)}+托${p.cust_fee.toFixed(2)}`:"管理+托管";
+  const top10=eh&&eh.items&&eh.items.length?eh.items.reduce((a,x)=>a+(+x.weight||0),0):null;
+  const concVal=top10!=null?top10.toFixed(1)+"%":"–";
+  const concSub=top10==null?"暂无数据":top10<=30?"持仓较分散":top10<=45?"集中度适中":"持仓偏集中";
+  let ageVal="–", ageSub="成立日期";
+  if(p.inception){
+    const yrs=Math.max(0,(Date.now()-new Date(p.inception+"T00:00:00").getTime())/(365.25*864e5));
+    ageVal=yrs>=1?yrs.toFixed(1)+"年":Math.max(1,Math.round(yrs*12))+"个月";
+    ageSub=p.inception;
+  }
+  let divVal="–", divSub="成立以来";
+  if(p.div_count===0){divVal="累计型";divSub="不分红·滚入净值"}
+  else if(p.div_count>0){divVal=`${p.div_count} 次`;divSub=p.div_total!=null?`累计 ${num(p.div_total,2)}元`:"成立来派息"}
+  const idxRaw=p.index_name||"–";
+  const idxShort=idxRaw.replace(/指数$/,"");
+  const cells=[
+    {k:"基金规模",v:scaleVal,s:scaleSub},
+    {k:"综合费率",v:feeVal,s:feeSub},
+    {k:"前十集中度",v:concVal,s:concSub},
+    {k:"运作年限",v:ageVal,s:ageSub},
+    {k:"历史派息",v:divVal,s:divSub},
+    {k:"跟踪指数",v:idxShort,s:"",text:true,title:idxRaw}
+  ];
+  return `<div class="card sx-ep-card">
+    <h2>基金概况 ${infoBtn("ETF 概况指标说明","规模越大通常流动性越好；综合费率 = 管理费 + 托管费（越低越省）；累计型 ETF 不派发现金分红，收益直接滚入净值，因此股息率显示 0.00%。")}</h2>
+    <div class="sx-ep-grid">${cells.map(c=>`<div class="sx-ep-item"${c.title?` title="${ShouxiUI.escape(c.title)}"`:""}><div class="sx-ep-k">${c.k}</div><div class="sx-ep-v${c.text?" is-text":""}">${ShouxiUI.escape(c.v)}</div>${c.s?`<div class="sx-ep-s">${ShouxiUI.escape(c.s)}</div>`:""}</div>`).join("")}</div>
+  </div>`;
+}
+/* ---------- ETF 前十大重仓股(若成分股已在股票池中,直接展示当前股息率与体检五灯并支持跳转) ---------- */
+function etfHoldingsCard(d){
+  const eh=d.etf_holdings; if(d.industry!=="ETF"||!eh||!eh.items||!eh.items.length) return "";
+  const poolMap=new Map((state.pool?.stocks||[]).map(s=>[s.code,s]));
+  const items=eh.items, total=items.reduce((a,x)=>a+(+x.weight||0),0), maxW=Math.max(...items.map(x=>+x.weight||0),1);
+  const inPoolCnt=items.filter(x=>poolMap.has(x.code)).length;
+  const rows=items.map((it,idx)=>{
+    const st=poolMap.get(it.code), w=+it.weight||0, barW=Math.max(4,Math.min(100,w/maxW*100));
+    const nmHtml=st
+      ?`<a class="sx-eh-name" href="#/stock/${st.code}">${ShouxiUI.escape(it.name)}</a>`
+      :`<span class="sx-eh-name">${ShouxiUI.escape(it.name)}</span>`;
+    const poolHtml=st
+      ?`<span class="sx-eh-pool"><span class="sx-eh-yld">息率 <b>${pct(st.yield)}</b></span>${dotsOf(st)}</span>`
+      :`<span class="sx-eh-pool is-out">池外</span>`;
+    return `<div class="sx-eh-row${st?" is-in":""}"${st?` data-eh-code="${st.code}"`:""}>
+      <span class="sx-eh-rk">${idx+1}</span>
+      <div class="sx-eh-info">
+        <div class="sx-eh-top">${nmHtml}<span class="sx-eh-code">${ShouxiUI.escape(it.code)}</span></div>
+        ${poolHtml}
+      </div>
+      <div class="sx-eh-wt">
+        <div class="sx-eh-wtv">${w.toFixed(2)}%</div>
+        <div class="sx-eh-bar"><i style="width:${barW.toFixed(1)}%"></i></div>
+      </div>
+      ${st?'<span class="sx-eh-go" aria-hidden="true">›</span>':'<span class="sx-eh-go is-empty" aria-hidden="true"></span>'}
+    </div>`;
+  }).join("");
+  return `<div class="card sx-eh-card">
+    <div class="sx-eh-head">
+      <h2>前十大重仓股 ${infoBtn("重仓股数据口径","来自基金最新定期报告（季报）披露的前十大股票持仓，季度披露存在一定滞后，仅供了解底层持仓结构与集中度参考。")}</h2>
+      <div class="sx-eh-meta">${eh.quarter?`<span>${ShouxiUI.escape(eh.quarter)}</span>`:""}<span>前十合计 <b>${total.toFixed(1)}%</b></span></div>
+    </div>
+    <div class="sx-eh-list">${rows}</div>
+    ${inPoolCnt?`<p class="note" style="margin:10px 0 0">其中 ${inPoolCnt} 只已收录于股票池，显示当前股息率与体检五灯，点击可直接查看个股详情。</p>`:""}
+  </div>`;
 }
 /* ---------- 技术位置(仅参考):布林线、60 周期均线;只读,不参与档位、精选、提醒 ---------- */
 function techCard(d){
@@ -1317,8 +1390,20 @@ function route(){
   const m=location.hash.replace(/^#\/?/,"").split("/");
   state.tab=m[0]==="hold"?"hold":m[0]==="settings"?"settings":m[0]==="learn"?"learn":"pool"; state.detail=(m[0]==="stock"&&/^\d+$/.test(m[1]||""))?m[1]:null;
   const key=location.hash||"#/",previous=state.routeKey;
-  if(state.detail&&previous&&!previous.startsWith("#/stock/")) state.backRoute=previous;
-  else if(!state.detail) state.backRoute=key;
+  if(state.detail&&previous&&!previous.startsWith("#/stock/")){state.backRoute=previous;state.detailStack=[]}
+  else if(!state.detail){state.backRoute=key;state.detailStack=[]}
+  else if(state.detail&&state.pendingDetailFrom&&state.pendingDetailFrom.to===state.detail){
+    if(state.pendingDetailFrom.type!=="sibling"){
+      const stk=state.detailStack||[];
+      const hit=stk.findIndex(x=>x.code===state.detail);
+      if(hit>=0) state.detailStack=stk.slice(0,hit);
+      else if(stk[stk.length-1]?.code!==state.pendingDetailFrom.code) state.detailStack=[...stk,{code:state.pendingDetailFrom.code,name:state.pendingDetailFrom.name}];
+    }
+  } else if(state.detail&&Array.isArray(state.detailStack)&&state.detailStack.length){
+    const hit=state.detailStack.findIndex(x=>x.code===state.detail);
+    state.detailStack=hit>=0?state.detailStack.slice(0,hit):[];
+  }
+  state.pendingDetailFrom=null;
   state.routeScroll||={};if(previous)state.routeScroll[previous]=scrollY;
   state.routeKey=key;const token=state.routeToken=(state.routeToken||0)+1;
   document.querySelector("#tip").style.display="none";
@@ -1341,10 +1426,11 @@ function renderDetail(d){
   const isHeld=applySells(state.holdings).active.some(l=>l.code===d.code);
   const labels=d.monthly.map(m=>m[0]);
   const pending=d.pending.length?`<h3>已公告 / 待实施</h3><div class="tablewrap"><table><thead><tr><th>报告期</th><th>方案</th><th>股权登记日</th><th>除权除息日</th><th>进度</th></tr></thead><tbody>${d.pending.map(p=>`<tr><td>${p.period||"–"}</td><td class="l">${p.plan||""}</td><td>${p.reg||"–"}</td><td>${p.ex||"未定"}</td><td>${p.progress||""}</td></tr>`).join("")}</tbody></table></div>`:"";
-  const backHref=state.backRoute&&!state.backRoute.startsWith("#/stock/")?state.backRoute:"#/";
-  const backLabel=backHref.startsWith("#/hold")?"返回持仓":backHref.startsWith("#/learn")?"返回课堂":backHref.startsWith("#/settings")?"返回设置":"返回股票池";
+  const prevStock=Array.isArray(state.detailStack)&&state.detailStack.length?state.detailStack[state.detailStack.length-1]:null;
+  const backHref=prevStock?`#/stock/${prevStock.code}`:(state.backRoute&&!state.backRoute.startsWith("#/stock/")?state.backRoute:"#/");
+  const backLabel=prevStock?`返回 ${prevStock.name}`:(backHref.startsWith("#/hold")?"返回持仓":backHref.startsWith("#/learn")?"返回课堂":backHref.startsWith("#/settings")?"返回设置":"返回股票池");
   $("#main").innerHTML=`
-  <div class="crumb"><a href="${backHref}" id="back" class="sx-back-link">‹ ${backLabel}</a></div>
+  <div class="crumb"><a href="${backHref}" id="back" class="sx-back-link">‹ ${ShouxiUI.escape(backLabel)}</a></div>
   <div class="card sx-detail-overview">
     <div class="sx-detail-top">
       <div class="pos-head sx-detail-heading"><h2 style="margin:0;font-size:20px">${d.name}</h2>${isHeld?'<a href="#/hold" class="sx-detail-held" title="点击查看我的持仓">已持仓</a>':""}<span class="mute">${d.code} · ${d.industry}${d.consec?` · 连续分红 ${d.consec} 年`:""}</span> ${stagHtml(d.industry)}</div>
@@ -1373,7 +1459,7 @@ function renderDetail(d){
   </div>
   <div class="card reqcard${overrideOf(d)!=null?" on":""}">
     <div class="reqleft">
-      <div class="sx-req-head"><span class="sx-req-title">本股买入要求</span>${overrideOf(d)!=null?'<span class="sx-req-tag">已单独设定</span>':""}</div>
+      <div class="sx-req-head"><span class="sx-req-title">${d.industry==="ETF"?"本 ETF 买入要求":"本股买入要求"}</span>${overrideOf(d)!=null?'<span class="sx-req-tag">已单独设定</span>':""}</div>
       <div class="sx-req-pair">
         <div class="sx-req-col">
           <div class="k">股息率 ≥</div>
@@ -1391,22 +1477,24 @@ function renderDetail(d){
     <div class="reqset"><label>单独设定<span class="sx-stepper"><input id="ov" type="number" step="0.1" value="${(overrideOf(d)??(d.floor*100)).toFixed(2)}" aria-label="单独设定要求股息率百分比"><span class="sx-step-btns"><button type="button" id="ov-up" aria-label="提高 0.1%">▲</button><button type="button" id="ov-dn" aria-label="降低 0.1%">▼</button></span></span><span>%</span></label><button class="btn sm" id="ovclear">恢复默认</button></div>
   </div>
   ${ahCard(d)}
+  ${etfProfileCard(d)}
+  ${etfHoldingsCard(d)}
   ${healthCard(d)}
   ${techCard(d)}
   <div class="sx-detail-charts" id="detail-charts">
     <div class="seg sx-dc-tabs" role="tablist" aria-label="历史图表切换">
       <button type="button" role="tab" aria-selected="true" class="on" data-dc-tab="yield">股息率</button>
       <button type="button" role="tab" aria-selected="false" data-dc-tab="annual">每年分红</button>
-      <button type="button" role="tab" aria-selected="false" data-dc-tab="price">股价对比</button>
+      <button type="button" role="tab" aria-selected="false" data-dc-tab="price">${d.industry==="ETF"?"价格对比":"股价对比"}</button>
       <button type="button" role="tab" aria-selected="false" data-dc-tab="rhythm">分红节奏</button>
     </div>
     <div class="grid g2">
-      <div class="card" data-dc-pane="price"><h2>股价 vs 含分红再投 (10年，起点=100)</h2>
-        ${lineChart([{name:"股价（送转调整）",color:"var(--c1)",data:d.monthly.map(m=>m[1])},{name:"含分红再投总回报",color:"var(--c2)",data:d.monthly.map(m=>m[2])}],labels)}
-        <p class="note">近${num(d.ret.years,1)}年：股价 ${pct(d.ret.price,0)}（年化 ${pct(d.ret.price_cagr,1)}），含息 ${pct(d.ret.total,0)}（年化 ${pct(d.ret.total_cagr,1)}），分红贡献约 ${pct((d.ret.total_cagr||0)-(d.ret.price_cagr||0),1)}/年。</p></div>
+      <div class="card" data-dc-pane="price"><h2>${d.industry==="ETF"?"价格":"股价"} vs 含分红再投 (10年，起点=100)</h2>
+        ${lineChart([{name:d.industry==="ETF"?"场内价格":"股价（送转调整）",color:"var(--c1)",data:d.monthly.map(m=>m[1])},{name:"含分红再投总回报",color:"var(--c2)",data:d.monthly.map(m=>m[2])}],labels)}
+        <p class="note">近${num(d.ret.years,1)}年：${d.industry==="ETF"?"价格":"股价"} ${pct(d.ret.price,0)}（年化 ${pct(d.ret.price_cagr,1)}），含息 ${pct(d.ret.total,0)}（年化 ${pct(d.ret.total_cagr,1)}），分红贡献约 ${pct((d.ret.total_cagr||0)-(d.ret.price_cagr||0),1)}/年。</p></div>
       <div class="card is-mob-active" data-dc-pane="yield"><h2>股息率走势（近 5 年）</h2>
         ${z?lineChart([{name:"股息率",color:"var(--c1)",data:ys.map(m=>m[1])},{name:`买入线（≥${pct(d.ttm_dps/z.buy,2)} / ≤${px(z.buy)}）`,color:"var(--buy)",dash:1,w:1.5,data:ys.map(()=>d.ttm_dps/z.buy)},{name:`近5年中位数 ${pct(z.y["50"],2)}`,color:"var(--mute)",dash:1,w:1.5,data:ys.map(()=>z.y["50"])},{name:`高位线（≤${pct(d.ttm_dps/z.profit,2)} / ≥${px(z.profit)}）`,color:"var(--profit)",dash:1,w:1.5,data:ys.map(()=>d.ttm_dps/z.profit)}],ys.map(m=>m[0]),{fmt:v=>pct(v,1),tipfmt:v=>pct(v,2)}):'<div class="empty">数据不足</div>'}
-        <p class="note sx-note-row"><span>股息率越高越便宜，买入线在上、高位线在下。</span>${infoBtn("历年股息率口径",`股息率 = ${d.normalized?"近 3 个完整财年平均分红":d.base_year?"上一完整财年分红":"近 12 个月分红"} ÷ 当时股价。买入线与高位线按当前分红折算，会随你的要求股息率实时变化。`,"计算口径")}</p></div>
+        <p class="note sx-note-row"><span>股息率越高越便宜，买入线在上、高位线在下。</span>${infoBtn("历年股息率口径",`股息率 = ${d.normalized?"近 3 个完整财年平均分红":d.base_year?"上一完整财年分红":"近 12 个月分红"} ÷ 当时${d.industry==="ETF"?"价格":"股价"}。买入线与高位线按当前分红折算，会随你的要求股息率实时变化。`,"计算口径")}</p></div>
     </div>
     <div class="grid g2">
       <div class="card" data-dc-pane="annual"><h2>${d.industry==="ETF"?"每年每份分红（按除息日所在年份）":d.base_year?"每年每股分红（按所属财年）":"每年每股分红（按除息日所在年份）"}</h2>
@@ -1467,6 +1555,8 @@ function renderDetail(d){
   $("#ovclear").onclick=()=>setOv(null);
   $("#favbtn").onclick=()=>{setFav(d.code,!favSet().has(d.code)); renderDetail(d)};
   $("#addpos").onclick=()=>{state.prefill=d.code;state.entryIntent=true;goto("#/hold")};
+  document.querySelectorAll(".sx-eh-row[data-eh-code]").forEach(row=>row.onclick=e=>{state.pendingDetailFrom={type:"drill",code:d.code,name:d.name,to:row.dataset.ehCode};if(e.target.closest("a"))return;openDetail(row.dataset.ehCode)});
+  document.querySelectorAll(".sx-ah-switch[data-ah-code]").forEach(a=>a.onclick=()=>{state.pendingDetailFrom={type:"sibling",to:a.dataset.ahCode}});
   if($("#rmstk"))$("#rmstk").onclick=async()=>{
     if(!(await askConfirm(`把「${d.name}」移出股票池？以后可以在「设置 → 股票池管理」里恢复。`,"移出"))) return;
     if(await removeStock({code:d.code,name:d.name,industry:d.industry})) goto("#/")};
@@ -3707,7 +3797,7 @@ function render(){
   if(state.tab==="hold"){document.title="持仓与分红日历 · 收息佬";return renderHold()}
   if(state.tab==="settings"){document.title="设置 · 收息佬";return renderSettings()}
   if(state.tab==="learn"){document.title="红利投资入门课堂 · 收息佬";return renderLearn()}
-  if(state.detail) return getStock(state.detail).then(d=>{if(d)document.title=`${d.name} (${d.code}) 股息率与公司体检 · 收息佬`;return renderDetail(d)});
+  if(state.detail) return getStock(state.detail).then(d=>{if(d)document.title=`${d.name} (${d.code}) ${d.industry==="ETF"?"股息率与前十大重仓":"股息率与公司体检"} · 收息佬`;return renderDetail(d)});
   document.title="收息佬 · 红利股息率计算器、公司体检与持仓工具";
   renderPool();
 }

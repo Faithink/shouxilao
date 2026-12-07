@@ -150,13 +150,19 @@ def compute_health(industry, px_dates, px_vals, price, fy_dps, fy_done, consec, 
     # ① 分红能力:分红率、经营现金流覆盖
     cur = fin[-1] if fin else {}
     ls, tx = [], []
+    covs = [r["cover"] for r in fin[-3:] if r["cover"] is not None]
+    cv = fmean(covs) if (not is_fin and covs) else None
+    loss_div = cur.get("payout") is None and cur.get("eps") is not None and cur["eps"] <= 0 and (cur.get("dps") or 0) > 0
     if cur.get("payout") is not None:
         po = cur["payout"]; ls.append("g" if po <= 0.8 else "y" if po <= 1.0 else "r"); tx.append(f"分红率 {po:.0%}")
-    covs = [r["cover"] for r in fin[-3:] if r["cover"] is not None]
-    if not is_fin and covs:
-        cv = fmean(covs); ls.append("g" if cv >= 1.5 else "y" if cv >= 1.0 else "r")
+    elif loss_div:
+        ls.append("y" if (cv is not None and cv >= 1.5) else "r")
+        tx.append(f"当年亏损(EPS {cur['eps']:.2f} 元)但仍派息 {cur['dps']:.2f} 元")
+    if cv is not None:
+        ls.append("g" if cv >= 1.5 else "y" if cv >= 1.0 else "r")
         tx.append(f"近3年经营现金流平均是分红的 {cv:.1f} 倍" + (f"(最近一年 {cur['cover']:.1f})" if cur.get("cover") is not None else ""))
-    lights["div"] = {"lv": worst(ls), "head": f"分红率 {cur['payout']:.0%}" if cur.get("payout") is not None else "数据不足",
+    div_head = f"分红率 {cur['payout']:.0%}" if cur.get("payout") is not None else ("亏损仍分红" if loss_div else "数据不足")
+    lights["div"] = {"lv": worst(ls), "head": div_head,
                      "text": ";".join(tx) + ("。分红率 ≤80% 为健康,>100% 为透支(分的比赚的多);现金流覆盖 ≥1.5 倍为稳。" if tx else "缺少分红率数据。")}
 
     # ② 盈利质量:ROE、利润下滑次数、利润含金量

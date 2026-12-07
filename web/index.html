@@ -3902,7 +3902,7 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>goto({hold:"#/h
 $("#home").onclick=e=>{e.preventDefault();state.poolSearchOpen=false;state.f={q:"",ind:"",st:defaultView(),minY:0};state.routeScroll||={};state.routeScroll["#/"]=0;if(state.routeKey==="#/")window.scrollTo({top:0,behavior:"instant"});goto("#/")};
 async function load({keepHoldings=false}={}){
   state.cache={};
-  if(!state.profiles){fetch("/profiles.json").then(r=>r.ok?r.json():{}).then(p=>{state.profiles=p||{};if(state.detail&&state.tab==="pool"){const d=state.cache[state.detail];if(d)renderDetail(d)}}).catch(()=>{state.profiles={}})}
+  if(!state.profiles){fetch("/profiles.json",{cache:"no-cache"}).then(r=>r.ok?r.json():{}).then(p=>{state.profiles=p||{};if(state.detail&&state.tab==="pool"){const d=state.cache[state.detail];if(d)renderDetail(d)}}).catch(()=>{state.profiles={}})}
   api("/api/version").then(v=>{const e=document.getElementById("ver"); if(e) e.textContent="v"+v.version}).catch(()=>{}); try{state.privacy=localStorage.getItem("privacy")==="1"}catch(e){} state.pool=await api("/api/pool"); state.quoteDates=quoteMarkets(state.pool.stocks); if(!keepHoldings){restoreHoldings(state.holdings,normalizeBackup(await api("/api/holdings")));savedHoldings=JSON.stringify(state.holdings)}state.pool.stocks.forEach(applyZones);
   if(!state.viewInit){state.f.st=defaultView(); state.viewInit=true}
   $("#updated").textContent=poolLatest()?"最近行情日 "+poolLatest():"尚无数据，请到「设置」刷新";

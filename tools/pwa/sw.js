@@ -10,7 +10,7 @@ self.addEventListener("install",e=>{e.waitUntil((async()=>{
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith("shouxi-pwa-")&&k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener("fetch",e=>{
   const r=e.request; if(r.method!=="GET"||!r.url.startsWith(self.location.origin)) return;
-  const isData=/\/data\//.test(r.url);
+  const isData=/\/data\/|\/profiles\.json/.test(r.url);
   e.respondWith((async()=>{
     const c=await caches.open(V);
     if(isData){

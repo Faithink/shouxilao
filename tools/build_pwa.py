@@ -62,6 +62,21 @@ CCY_UNIT = {"CNY": "元", "HKD": "港元", "USD": "美元"}
 MKT_NAME = {"a": "A 股", "b": "B 股", "hk": "港股"}
 LIGHT_NAME = {"div": "分红能力", "earn": "盈利质量", "stab": "分红稳定", "safe": "财务安全", "val": "估值"}
 LIGHT_LV = {"g": "稳健", "y": "留意", "r": "偏弱", "na": "不适用"}
+AH_PAIRS = [("601088","01088"),("600941","00941"),("601398","01398"),("601939","00939"),("600036","03968"),("601318","02318"),("601601","02601"),("601898","01898"),("601728","00728"),("600028","00386"),("601857","00857"),("600938","00883"),("601899","02899"),("601288","01288"),("601988","03988"),("601328","03328"),("601919","01919"),("600011","00902"),("600690","06690"),("600660","03606"),("600377","00177"),("601390","00390")]
+PROFILES_PATH = ROOT / "web" / "profiles.json"
+PROFILES = json.loads(PROFILES_PATH.read_text(encoding="utf-8")) if PROFILES_PATH.exists() else {}
+
+
+def profile_of(code):
+    if code in PROFILES:
+        return PROFILES[code]
+    for a, h in AH_PAIRS:
+        if code == a and h in PROFILES:
+            return PROFILES[h]
+        if code == h and a in PROFILES:
+            return PROFILES[a]
+    ac = "600612" if code == "900905" else ("000" + code[3:] if code.startswith("200") else "001" + code[3:] if code.startswith("201") else None)
+    return PROFILES.get(ac) if ac else None
 
 SEO_FAQS = [
     ("收息佬是什么工具？", "收息佬是一款专注红利投资研究的免费工具，覆盖 A 股、B 股、港股与红利 ETF，提供股息率测算、买入参考价、公司体检五项评级、含息持仓与红利税计算及分红日历。"),
@@ -191,6 +206,23 @@ def render_stock_seo_page(st, detail, peers, pool_codes=None):
                 f'<tbody>{"".join(h_rows)}</tbody></table></div></section>'
             )
 
+    profile_html = ""
+    if not is_etf:
+        prof = profile_of(code)
+        if prof and prof.get("one"):
+            ptags = "".join(f'<span class="pill">{esc(t)}</span>' for t in (prof.get("tags") or [])[:3])
+            pboxes = []
+            for label, key in (("生意与壁垒", "moat"), ("分红底气", "div_logic"), ("核心风险", "risk")):
+                if prof.get(key):
+                    pboxes.append(f'<div class="litem"><div class="lhd"><span>{label}</span></div><p class="ltxt">{esc(prof[key])}</p></div>')
+            profile_html = (
+                f'<section class="card"><h2>公司速览</h2>'
+                f'<div class="meta" style="margin-bottom:10px">{ptags}</div>'
+                f'<p style="margin:0 0 12px;font-weight:500">{esc(prof["one"])}</p>'
+                + (f'<div class="lights">{"".join(pboxes)}</div>' if pboxes else "")
+                + '</section>'
+            )
+
     lights = (detail.get("health") or {}).get("lights") or {}
     if lights:
         light_cards = []
@@ -290,6 +322,7 @@ def render_stock_seo_page(st, detail, peers, pool_codes=None):
         <a class="btn" href="../../">浏览全部 {len(pool["stocks"])} 只红利标的</a>
       </div>
     </section>
+    {profile_html}
     {etf_extra_html}
     {health_html}
     {annual_html}

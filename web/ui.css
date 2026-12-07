@@ -5543,3 +5543,184 @@ table.pool.is-etf-view td.sx-health-cell {
     font-size: 10px;
   }
 }
+
+/* ---------- 个股详情页：公司速览（一句话初印象 + 折叠红利剖析） ---------- */
+.sx-cp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+.sx-cp-hl {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.sx-cp-hl h2 {
+  margin: 0;
+  white-space: nowrap;
+}
+.sx-cp-tags {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.sx-cp-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  white-space: nowrap;
+}
+.sx-cp-one {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.68;
+  color: var(--ink);
+  font-weight: 500;
+}
+.sx-cp-slo {
+  margin-top: 12px;
+}
+.sx-cp-slo > summary {
+  color: var(--mute);
+  font-size: 13px;
+}
+.sx-cp-slo > summary:hover {
+  color: var(--ink);
+}
+.sx-cp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.sx-cp-box {
+  background: var(--none-bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.sx-cp-bt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.sx-cp-bt i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+.sx-cp-box.is-moat .sx-cp-bt i { background: var(--accent); }
+.sx-cp-box.is-div .sx-cp-bt i { background: var(--tl-g); }
+.sx-cp-box.is-risk .sx-cp-bt i { background: var(--bad); }
+.sx-cp-box p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--mute);
+}
+.sx-cp-foot {
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--mute);
+  opacity: 0.85;
+}
+@media (max-width: 760px) {
+  .sx-cp-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+@media (max-width: 620px) {
+  .sx-cp-head {
+    align-items: flex-start;
+  }
+  .sx-cp-one {
+    font-size: 14px;
+    line-height: 1.62;
+  }
+  .sx-cp-box {
+    padding: 10px 12px;
+  }
+  .sx-cp-box p {
+    font-size: 12.5px;
+  }
+}
+
+/* ---------- 单股仓位上限与超限静音提醒 ---------- */
+.ntag.cap {
+  background: var(--seg);
+  color: var(--mute);
+  border: 1px solid var(--line-strong);
+}
+.ntag.pb {
+  background: color-mix(in srgb, var(--sx-chart-secondary) 13%, transparent);
+  color: var(--sx-chart-secondary);
+  border: 1px solid color-mix(in srgb, var(--sx-chart-secondary) 36%, transparent);
+}
+.sx-tg-cap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.sx-tg-cap-l {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sx-tg-cap-l b {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.sx-cap-note {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--sx-warning);
+  background: color-mix(in srgb, var(--sx-warning) 9%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--sx-warning) 24%, var(--line));
+}
+.sx-cap-note.is-ok {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
+}
+.sx-cap-note.is-pb {
+  color: var(--sx-chart-secondary);
+  background: color-mix(in srgb, var(--sx-chart-secondary) 9%, var(--card));
+  border-color: color-mix(in srgb, var(--sx-chart-secondary) 28%, var(--line));
+}
+.sx-hb-node.hit.cap {
+  border-color: var(--line-strong);
+  background: var(--seg);
+  opacity: 0.78;
+}
+.sx-hb-node.hit.cap .k {
+  color: var(--mute);
+}
+@media (max-width: 620px) {
+  .sx-tg-cap {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}

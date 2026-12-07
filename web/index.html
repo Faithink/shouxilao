@@ -928,16 +928,45 @@ function nodeHit(d,avg){const z=d.zones, p=d.price; if(!z) return null;
   if(p<=Math.min(z.heavy,avg*0.9)) return ["加仓二档","buy","达到低位线与成本价九折中较低的一条线"];
   if(p<=z.buy) return ["加仓一档","buy","已达参考价"];
   return null}
+const singleCapPct=()=>{const v=state.holdings?.settings?.maxSingleWeight; return v==null?15:+v};
+function rightPullback(d,overCap){
+  if(!d||overCap||d.industry==="ETF"||d.status!=="持有区") return null;
+  const valLv=d.health?.lights?.val?.lv??d.lights?.val;
+  if(valLv==="r") return null;
+  const D=d.tech?.d, W=d.tech?.w; if(!D) return null;
+  if(D.pos!=null&&D.pos>=0.8) return null;
+  const nearMa60=D.to_ma60!=null&&D.to_ma60>=-0.02&&D.to_ma60<=0.03;
+  const nearWMid=W?.to_mid!=null&&W.to_mid>=-0.02&&W.to_mid<=0.03;
+  if(!nearMa60&&!nearWMid) return null;
+  const parts=[];
+  if(nearMa60) parts.push(`距60日线 ${(D.to_ma60>=0?"+":"")+(D.to_ma60*100).toFixed(1)}%`);
+  if(nearWMid) parts.push(`距周中轨 ${(W.to_mid>=0?"+":"")+(W.to_mid*100).toFixed(1)}%`);
+  return {tag:"右侧回踩",reason:parts.join(" · "),tip:`已脱离左侧买入区，但估值未过热且回踩支撑（${parts.join("，")}），若仓位不足可作右侧分批补仓参考。`};
+}
 function digest(){
-  const P=state.pool.stocks, H=state.holdings, held=new Map();
+  const P=state.pool.stocks, H=state.holdings, held=new Map(), capPct=singleCapPct();
   applySells(H).active.forEach(l=>{const o=held.get(l.code)||{sh:0,cost:0}; o.sh+=l.shares; o.cost+=l.shares*l.price; held.set(l.code,o)});
-  const pos=[], watch=[];
+  let totMv=0;
+  held.forEach((o,c)=>{const s=P.find(x=>x.code===c); if(s) totMv+=o.sh*s.price*fxOf(s)});
+  const prin=H.settings?.portfolioPrincipal;
+  const capBase=Math.max(totMv, Number.isFinite(+prin)&&+prin>0?+prin:0);
+  const pos=[], watch=[], capped=new Map();
   held.forEach((o,c)=>{const s=P.find(x=>x.code===c); if(!s||!s.zones) return;
-    const avg=o.cost/o.sh, n=nodeHit(s,avg); if(n) pos.push({s,n,avg})});
+    const avg=o.cost/o.sh, n=nodeHit(s,avg); if(!n) return;
+    const mvCny=o.sh*s.price*fxOf(s), wPct=capBase>0?mvCny/capBase*100:0;
+    const isOver=capPct>0&&s.industry!=="ETF"&&wPct>=capPct;
+    if(n[1]==="buy"&&isOver){
+      capped.set(c,{wPct,capPct});
+      return;
+    }
+    const room=(n[1]==="buy"&&capPct>0&&s.industry!=="ETF"&&capBase>0)?Math.max(0,capBase*capPct/100-mvCny):null;
+    const desc=room!=null&&room>=1000?`${n[2]} · 距 ${capPct}% 上限还可配约 ${cny(room)}`:n[2];
+    pos.push({s,n:[n[0],n[1],desc],avg,wPct});
+  });
   const fav=favSet();
   P.forEach(s=>{if(fav.has(s.code)&&!held.has(s.code)&&s.zones&&ORDER[s.status]<=1) watch.push(s)});
   watch.sort((a,b)=>ORDER[a.status]-ORDER[b.status]);
-  return {pos,watch,hasAny:held.size>0||fav.size>0};
+  return {pos,watch,capped,hasAny:held.size>0||fav.size>0};
 }
 function updCard(){
   const i=state.newVer; if(!i) return "";
@@ -1129,7 +1158,7 @@ function renderPool(restoreFocus=""){
   let {ind,st}=state.f, grp=GROUPS[st];
   const held=new Set(applySells(state.holdings).active.map(l=>l.code)), fav=favSet();
   const mine=s=>fav.has(s.code)||held.has(s.code);
-  const dg=digest(), posBy=new Map(dg.pos.map(x=>[x.s.code,x.n])), watchSet=new Set(dg.watch.map(x=>x.code));
+  const dg=digest(), posBy=new Map(dg.pos.map(x=>[x.s.code,x.n])), capBy=dg.capped||new Map(), watchSet=new Set(dg.watch.map(x=>x.code));
   const inGroup=s=>st==="focus"?mine(s):st==="pick"?isFocus(s):(!grp||grp.sts.includes(s.status));
   const q_=()=>state.f.q.trim();
   const calc=()=>{
@@ -1148,7 +1177,7 @@ function renderPool(restoreFocus=""){
   const emptyMsg=()=>q_()?"没有找到匹配的股票。":st==="focus"?"还没有自选股票。点「观察」或「全部」挑选，再点列表左侧的 ☆ 加进来；有持仓的也会自动出现在这里。":"没有符合条件的股票。";
   const rowsHtml=rows=>!rows.length?`<tr><td colspan="7" class="empty">${emptyMsg()}<div style="margin-top:12px"><button type="button" class="btn" data-pool-reset>${q_()?"清空搜索":"重置筛选"}</button></div></td></tr>`:rows.map(s=>{const z=s.zones,gap=z?(s.price/z.buy-1)*100:0,on=fav.has(s.code),refStateHtml=z?(gap>0?`还需跌 ${dropLabel(100-z.buy/s.price*100)}`:`<span class="sx-reference-badge">${s.price<z.buy?"已低于参考价":"已达参考价"}</span>`):"数据不足";return `<tr class="row${on?" favrow":""}" data-code="${s.code}">
         <td class="favtd"><button class="fav${on?" on":""}" data-fav="${s.code}" title="${on?"取消关注":"加入我的关注"}" aria-label="${on?"取消关注":"加入我的关注"}">${on?"★":"☆"}</button></td>
-        <td class="l${posBy.has(s.code)||watchSet.has(s.code)?" hasn":""}"><div class="sx-stock-title"><button class="fav mfav${on?" on":""}" data-fav="${s.code}" aria-label="${on?"取消关注":"加入我的关注"}">${on?"★":"☆"}</button><button type="button" class="sx-name"><span class="sx-marquee-inner">${ShouxiUI.escape(s.name)}</span></button>${held.has(s.code)||posBy.has(s.code)||isFocus(s)?`<span class="sx-stock-signals">${held.has(s.code)?'<span class="badge held">已持仓</span>':""}${posBy.has(s.code)?`<span class="ntag ${posBy.get(s.code)[1]}">${posBy.get(s.code)[0]}</span>`:""}${isFocus(s)?'<span class="pick" title="已进入观察区：价格偏低或低位，体检质量项无红灯且数据齐全（仅作观察，非推荐）">观察</span>':""}</span>`:""}</div><div class="sub sx-stock-meta"><span>${s.code} · ${ShouxiUI.escape(s.industry)}${s.market&&s.market!=="a"?` · ${mkt(s)}`:""}</span>${staleOf(s)?`<span class="stale" title="行情停留在 ${s.date}">报价 ${s.date.slice(5)}</span>`:""}</div></td>
+        <td class="l${posBy.has(s.code)||watchSet.has(s.code)?" hasn":""}"><div class="sx-stock-title"><button class="fav mfav${on?" on":""}" data-fav="${s.code}" aria-label="${on?"取消关注":"加入我的关注"}">${on?"★":"☆"}</button><button type="button" class="sx-name"><span class="sx-marquee-inner">${ShouxiUI.escape(s.name)}</span></button>${held.has(s.code)||posBy.has(s.code)||capBy.has(s.code)||isFocus(s)?`<span class="sx-stock-signals">${held.has(s.code)?'<span class="badge held">已持仓</span>':""}${posBy.has(s.code)?`<span class="ntag ${posBy.get(s.code)[1]}">${posBy.get(s.code)[0]}</span>`:capBy.has(s.code)?`<span class="ntag cap" title="当前仓位 ${capBy.get(s.code).wPct.toFixed(1)}% 已达 ${capBy.get(s.code).capPct}% 单股上限，按纪律暂停加仓">已超上限</span>`:""}${isFocus(s)?'<span class="pick" title="已进入观察区：价格偏低或低位，体检质量项无红灯且数据齐全（仅作观察，非推荐）">观察</span>':""}</span>`:""}</div><div class="sub sx-stock-meta"><span>${s.code} · ${ShouxiUI.escape(s.industry)}${s.market&&s.market!=="a"?` · ${mkt(s)}`:""}</span>${staleOf(s)?`<span class="stale" title="行情停留在 ${s.date}">报价 ${s.date.slice(5)}</span>`:""}</div></td>
         <td class="sx-price"><span class="sx-mobile-label">${refStateHtml}</span><span class="sx-current-value">${px(s.price)}<span class="sx-unit"> ${cu(s)}</span></span></td><td class="sx-yield"><span class="sx-mobile-label">股息率</span><b>${pct(s.yield)}</b></td>
         <td class="vtd"><div class="sx-position-head"><span class="badge s-${s.status}">${lab(s)||"数据不足"}</span>${priceBar(s,false)}</div>${poolRiskSummary(s)}</td>
         <td class="sx-health-cell"><button type="button" class="sx-health" data-health="${s.code}" aria-haspopup="dialog" aria-label="${ShouxiUI.escape(s.name)}，公司体检：${Object.entries(lightsOf(s)||{}).map(([k,v])=>HN[k]+(LVT[v]||"数据不足")).join("，")||"不适用或数据不足"}"><span class="sx-health-caption">体检</span>${dotsOf(s)}</button></td>
@@ -1245,19 +1274,58 @@ function miniLine(ser,med,color){
 }
 const gauge=(label,pc)=>pc==null?`<div class="gauge"><div class="gl">${label}：历史分位不可用</div></div>`:`<div class="gauge"><div class="gl">${label} · 高于自身近5年 <b>${Math.round(pc*100)}%</b> 的时间</div><div class="gbar"><i style="left:${Math.max(1,Math.min(99,pc*100))}%"></i></div><div class="gs"><span>便宜</span><span>贵</span></div></div>`;
 
-/* ---------- A+H 对照:同一家公司在 A 股和港股的价格、股息率 ---------- */
+/* ---------- A+H / A+B 对照:同一家公司在两地的价格、股息率 ---------- */
 const AH=[["601088","01088"],["600941","00941"],["601398","01398"],["601939","00939"],["600036","03968"],["601318","02318"],["601601","02601"],["601898","01898"],["601728","00728"],["600028","00386"],["601857","00857"],["600938","00883"],["601899","02899"],["601288","01288"],["601988","03988"],["601328","03328"],["601919","01919"],["600011","00902"],["600690","06690"],["600660","03606"],["600377","00177"],["601390","00390"]];
+const AB=[["000429","200429"],["600612","900905"],["000596","200596"]];
 function ahCard(d){
-  const pr=AH.find(p=>p.includes(d.code)); if(!pr) return "";
-  const P=state.pool.stocks, a=P.find(x=>x.code===pr[0]), h=P.find(x=>x.code===pr[1]); if(!a||!h) return "";
-  const hc=h.price*(h.fx||1), prem=hc/a.price-1, dy=h.yield-a.yield;
-  const isA=d.code===a.code, other=isA?h:a, otherLab=isA?"H 股":"A 股";
-  return `<div class="card sx-ah-card"><div class="sx-ah-head"><h2>A+H 对照 ${infoBtn("A+H 对照说明","H 股折价越大，同等分红对应的税前股息率越高。注意：港股通个人分红通常扣 20% 红利税，A 股持股满 1 年免税；H 股另受汇率波动影响。")}</h2><a class="btn sm sx-ah-switch" href="#/stock/${other.code}" data-ah-code="${other.code}">查看 ${otherLab} ›</a></div>
+  const P=state.pool.stocks;
+  let pr=AH.find(p=>p.includes(d.code)), isAB=false;
+  if(!pr){pr=AB.find(p=>p.includes(d.code)); isAB=!!pr}
+  if(!pr) return "";
+  const a=P.find(x=>x.code===pr[0]), b=P.find(x=>x.code===pr[1]); if(!a||!b) return "";
+  const bc=b.price*(b.fx||1), prem=bc/a.price-1, dy=b.yield-a.yield;
+  const isA=d.code===a.code, other=isA?b:a, m2=isAB?"B 股":"H 股", otherLab=isA?m2:"A 股";
+  const title=isAB?"A+B 对照":"A+H 对照";
+  const tip=isAB
+    ?"B 股折价越大，同等分红对应的税前股息率越高。注意：B 股分红通常按 10% 扣红利税（A 股持股满 1 年免税），且受港元/美元汇率与流动性影响。"
+    :"H 股折价越大，同等分红对应的税前股息率越高。注意：港股通个人分红通常扣 20% 红利税，A 股持股满 1 年免税；H 股另受汇率波动影响。";
+  return `<div class="card sx-ah-card"><div class="sx-ah-head"><h2>${title} ${infoBtn(title+"说明",tip)}</h2><a class="btn sm sx-ah-switch" href="#/stock/${other.code}" data-ah-code="${other.code}">查看 ${otherLab} ›</a></div>
     <div class="sx-detail-trio sx-ah-trio">
       <div class="kpi${isA?" is-cur":""}"><div class="k">${isA?'<i class="sx-ah-dot" aria-hidden="true"></i>':""}<b>A 股</b> ${a.code}</div><div class="v">${px(a.price)}<small> 元</small></div><div class="sub">息率 ${pct(a.yield)}<br>${lab(a)}</div></div>
-      <div class="kpi${!isA?" is-cur":""}"><div class="k">${!isA?'<i class="sx-ah-dot" aria-hidden="true"></i>':""}<b>H 股</b> ${h.code}</div><div class="v">${px(h.price)}<small> 港元</small></div><div class="sub">折 ${px(hc)} 元<br>息率 ${pct(h.yield)}</div></div>
-      <div class="kpi"><div class="k">H 相对 A</div><div class="v ${prem<0?"up":"dn"}">${prem<0?"折价":"溢价"} ${Math.abs(prem*100).toFixed(1)}%</div><div class="sub">息率${dy>=0?"高":"低"} ${Math.abs(dy*100).toFixed(2)} 个点<br>（税前）</div></div>
+      <div class="kpi${!isA?" is-cur":""}"><div class="k">${!isA?'<i class="sx-ah-dot" aria-hidden="true"></i>':""}<b>${m2}</b> ${b.code}</div><div class="v">${px(b.price)}<small> ${cu(b)}</small></div><div class="sub">折 ${px(bc)} 元<br>息率 ${pct(b.yield)}</div></div>
+      <div class="kpi"><div class="k">${isAB?"B 相对 A":"H 相对 A"}</div><div class="v ${prem<0?"up":"dn"}">${prem<0?"折价":"溢价"} ${Math.abs(prem*100).toFixed(1)}%</div><div class="sub">息率${dy>=0?"高":"低"} ${Math.abs(dy*100).toFixed(2)} 个点<br>（税前）</div></div>
     </div></div>`;
+}
+/* ---------- 公司速览(一句话初印象 + 默认折叠的三段式红利剖析;A+H / A+B 自动共用同一公司档案) ---------- */
+function profileOf(code){
+  const P=state.profiles; if(!P) return null;
+  if(P[code]) return P[code];
+  const ah=AH.find(p=>p.includes(code));
+  if(ah){const other=ah[0]===code?ah[1]:ah[0]; if(P[other]) return P[other]}
+  const b2a={"900905":"600612"};
+  const ac=b2a[code]||(code.startsWith("200")?"000"+code.slice(3):code.startsWith("201")?"001"+code.slice(3):null);
+  return ac&&P[ac]?P[ac]:null;
+}
+function companyProfileCard(d){
+  if(d.industry==="ETF") return "";
+  const p=profileOf(d.code); if(!p||!p.one) return "";
+  const hasDeep=!!(p.moat||p.div_logic||p.risk);
+  const tags=(p.tags||[]).slice(0,3).map(t=>`<span class="sx-cp-tag">${ShouxiUI.escape(t)}</span>`).join("");
+  const deepHtml=hasDeep?`<details class="slo sx-cp-slo"><summary><span>基本面概览</span><i>›</i></summary><div class="slob">
+    <div class="sx-cp-grid">
+      ${p.moat?`<div class="sx-cp-box is-moat"><div class="sx-cp-bt"><i></i>生意与壁垒</div><p>${ShouxiUI.escape(p.moat)}</p></div>`:""}
+      ${p.div_logic?`<div class="sx-cp-box is-div"><div class="sx-cp-bt"><i></i>分红底气</div><p>${ShouxiUI.escape(p.div_logic)}</p></div>`:""}
+      ${p.risk?`<div class="sx-cp-box is-risk"><div class="sx-cp-bt"><i></i>核心风险</div><p>${ShouxiUI.escape(p.risk)}</p></div>`:""}
+    </div>
+    <div class="sx-cp-foot">${p.updated?`${ShouxiUI.escape(p.updated)} 年整理 · `:""}基于公开资料，仅供初印象参考，不构成投资建议</div>
+  </div></details>`:"";
+  return `<div class="card sx-cp-card">
+    <div class="sx-cp-head">
+      <div class="sx-cp-hl"><h2>公司速览</h2>${tags?`<div class="sx-cp-tags">${tags}</div>`:""}</div>
+    </div>
+    <p class="sx-cp-one">${ShouxiUI.escape(p.one)}</p>
+    ${deepHtml}
+  </div>`;
 }
 /* ---------- ETF 基金概况(6 项专属指标:规模、综合费率、前十集中度、运作年限、历史派息、跟踪指数) ---------- */
 function etfProfileCard(d){
@@ -1479,6 +1547,7 @@ function renderDetail(d){
     <div class="reqset"><label>单独设定<span class="sx-stepper"><input id="ov" type="number" step="0.1" value="${(overrideOf(d)??(d.floor*100)).toFixed(2)}" aria-label="单独设定要求股息率百分比"><span class="sx-step-btns"><button type="button" id="ov-up" aria-label="提高 0.1%">▲</button><button type="button" id="ov-dn" aria-label="降低 0.1%">▼</button></span></span><span>%</span></label><button class="btn sm" id="ovclear">恢复默认</button></div>
   </div>
   ${ahCard(d)}
+  ${companyProfileCard(d)}
   ${etfProfileCard(d)}
   ${etfHoldingsCard(d)}
   ${healthCard(d)}
@@ -1666,7 +1735,7 @@ function normalizeBackup(value){
     if(!object(S[key])||Object.values(S[key]).some(v=>!amount(v,true)))throw new Error("backup");
     S[key]=Object.fromEntries(Object.entries(S[key]).map(([k,v])=>[k,+v]));
   }
-  for(const key of ["rf","portfolioPrincipal"])if(S[key]!=null){if(!amount(S[key],true))throw new Error("backup");S[key]=+S[key]}
+  for(const key of ["rf","portfolioPrincipal","maxSingleWeight"])if(S[key]!=null){if(!amount(S[key],true))throw new Error("backup");S[key]=+S[key]}
   if((S.favorites||[]).some(v=>typeof v!=="string")||(S.learned||[]).some(v=>typeof v!=="string")||(S.removed||[]).some(v=>!object(v)||typeof v.code!=="string"))throw new Error("backup");
   return out;
 }
@@ -2672,12 +2741,13 @@ function allocCard(allG,groups,T,book,hasHK){
   const devs=keys.filter(k=>{const t=+tg[k]||0, d=Math.abs(share(k)*100-t); return t>0&&(d>=5||d/t>=0.25)});
   if(devs.length) hints.push(`「${devs.map(k=>styles[k].name).join("、")}」偏离目标较明显，建议优先用新增资金和分红补足低配项。`);
 
-  // 配置目标编辑器（步进器 + 一键预设 + 实时配额条）
-  const tgKeys=keys.filter(k=>k!=="oth");
+  // 配置目标编辑器（步进器 + 一键预设 + 实时配额条 + 单股仓位上限）
+  const tgKeys=keys.filter(k=>k!=="oth"), capPct=singleCapPct();
   const tgPanel=`<div id="allocation-targets" class="sx-tg-panel"${state.allocTargetsOpen?"":" hidden"}>
     <div class="sx-tg-head"><b>设定持仓风格目标配比</b><div class="sx-tg-presets"><button type="button" class="btn sm" data-tg-preset="40,30,20,10">偏稳</button><button type="button" class="btn sm" data-tg-preset="30,25,25,20">均衡</button><button type="button" class="btn sm" data-tg-preset="15,20,30,35">高息弹性</button><button type="button" class="btn sm" data-tg-preset="0,0,0,0">清空</button></div></div>
     <div class="sx-tg-list">${tgKeys.map(k=>`<div class="sx-tg-row"><span class="an"><i class="sdot" style="background:${styles[k].c}"></i><b>${styles[k].name}</b></span><div class="sx-tg-step"><button type="button" data-tg-adj="${k}" data-d="-5" aria-label="减少 ${styles[k].name} 5%">−</button><input type="number" min="0" max="100" step="5" data-tg="${k}" value="${tg[k]??""}" placeholder="0" aria-label="${styles[k].name}目标比例"><span>%</span><button type="button" data-tg-adj="${k}" data-d="5" aria-label="增加 ${styles[k].name} 5%">+</button></div></div>`).join("")}</div>
     <div class="sx-tg-quota"><div class="sx-tg-qhead"><span id="target-total" role="status">${hasT?"已分配 "+tsum+"%":""}</span><span class="sub" id="target-status" role="status"></span></div><div class="sx-wb-track"><i id="target-bar" style="width:${Math.min(100,tsum)}%"></i></div></div>
+    <div class="sx-tg-cap"><div class="sx-tg-cap-l"><b>单股仓位上限</b><span class="sub">ETF 不受限，达上限自动静音加仓提醒（0 为不限）</span></div><div class="sx-tg-step"><button type="button" id="cap-dn" aria-label="降低单股上限 1%">−</button><input type="number" id="single-cap" min="0" max="100" step="1" value="${capPct}" aria-label="单股仓位上限百分比"><span>%</span><button type="button" id="cap-up" aria-label="提高单股上限 1%">+</button></div></div>
     <div class="sx-tg-foot"><span class="sub">调仓原则：优先用新增资金和分红补足低配项，不急着卖高配项</span><button type="button" class="btn primary sm" id="save-targets">保存配比</button></div>
   </div>`;
 
@@ -2754,15 +2824,23 @@ function bindAlloc(){
     const etfInp=box.querySelector('[data-tg="etf"]'); if(etfInp) etfInp.value="";
     syncTotal();
   });
+  const capInp=box.querySelector("#single-cap");
+  if(capInp){
+    const adjCap=d=>{const cur=Number.isFinite(capInp.valueAsNumber)?capInp.valueAsNumber:15; capInp.value=String(Math.max(0,Math.min(100,Math.round(cur+d))))};
+    const dn=box.querySelector("#cap-dn"), up=box.querySelector("#cap-up");
+    if(dn) dn.onclick=()=>adjCap(-1);
+    if(up) up.onclick=()=>adjCap(1);
+  }
   syncTotal();
   button.onclick=async()=>{
     for(const i of inputs){if(!i.validity.valid||(i.value!==""&&!Number.isFinite(i.valueAsNumber))){i.reportValidity();status.textContent="每项目标请输入 0–100 之间的比例。";return}}
     if(total()>100+1e-8){status.textContent="目标比例合计不能超过 100%。";return}
+    if(capInp){const cv=capInp.valueAsNumber; if(!Number.isFinite(cv)||cv<0||cv>100){status.textContent="单股仓位上限请输入 0–100 之间的数字。";return} state.holdings.settings.maxSingleWeight=Math.round(cv)}
     const next={...(state.holdings.settings.targets||{})};
     inputs.forEach(i=>{if(i.value==="")delete next[i.dataset.tg];else next[i.dataset.tg]=i.valueAsNumber});
     state.holdings.settings.targets=next;state.allocTargetsOpen=false;
     const token=state.routeToken,y=scrollY;button.disabled=true;
-    try{await saveHoldings();if(state.tab!=="hold"||token!==state.routeToken)return;await renderHold();scrollTo({top:y,behavior:"instant"});}
+    try{await saveHoldings();if(state.tab!=="hold"||token!==state.routeToken)return;await renderHold();bellRender();scrollTo({top:y,behavior:"instant"});}
     catch(e){status.textContent="保存失败，填写内容已保留，请重试。"}
     finally{button.disabled=false}
   };
@@ -2814,13 +2892,17 @@ function holdTable(groups,T,cap,f=cny,body=posCard){
   const th=(k,t,cls="")=>`<button type="button" class="${cls} hs${hs.k===k?" on":""}" data-hs="${k}" aria-pressed="${hs.k===k}" aria-label="按${HSORT[k][0]}排序${hs.k===k?hs.dir>0?"，当前升序":"，当前降序":""}">${t}${hs.k===k?(hs.dir>0?" ▲":" ▼"):""}</button>`;
   const sel=`<div class="hsortbar sx-hold-sort"><span class="sub">${groups.length} 只<span class="sx-swipe-hint"> · 左右滑动看全部</span></span><select data-hsel aria-label="持仓排序方式"><option value="">默认顺序</option>${Object.entries(HSORT).map(([k,v])=>`<option value="${k}"${hs.k===k?" selected":""}>${v[0]}</option>`).join("")}</select><button type="button" class="btn sm sx-sort-direction" data-hdir aria-label="切换持仓排序方向"${hs.k?"":" disabled"}>${hs.dir>0?"升序 ↑":"降序 ↓"}</button></div>`;
   const head=`<div class="hsum hhead">${th("name","名称 / 提醒","sx-hcol-sticky")}${th("mv","市值 / 股数","r")}<span class="r">现价 / 成本</span>${th("pnl","浮盈 / 率","r")}${th("ret","含息收益","r")}${th(yieldKey,"股息率","r")}${th("recv","已收 / 预计","r")}${th("days","持有天数","r")}${th("pos","价格位置","r")}<span></span></div>`;
+  const capPct=singleCapPct();
   const rows=groups.map(g=>{const {d,sh,cost,mv,avg}=g, pnl=mv-cost, yoc=d.ttm_dps/avg;
     const netRecv=g.rc.gross-(g.rc.tax||0), dilCost=cost-netRecv, dilAvg=sh?dilCost/sh:avg;
     const dilYoc=dilCost<=0?"已回本":pct(d.ttm_dps/dilAvg);
-    const node=nodeHit(d,avg), days=holdDaysOf(g);
+    const wPct=cap>0?(d.market==="hk"?mv*fxOf(d):mv)/cap*100:0;
+    const overCap=capPct>0&&d.industry!=="ETF"&&wPct>=capPct;
+    const rawNode=nodeHit(d,avg), rp=!rawNode?rightPullback(d,overCap):null;
+    const node=(rawNode&&rawNode[1]==="buy"&&overCap)?["已超上限","cap",`当前仓位 ${wPct.toFixed(1)}% 已达 ${capPct}% 单股上限，按纪律暂停加仓`]:(rawNode||(rp?[rp.tag,"pb",rp.tip]:null)), days=holdDaysOf(g);
     const pnlSign=pnl>0?"+":"", totSign=g.total>0?"+":"";
     return `<details class="hrow"><summary class="hsum">
-      <span class="hn sx-hcol-sticky"><b class="sx-hn-title"><span class="sx-hn-name"><span class="sx-marquee-inner">${d.name}</span></span></b>${node?`<span class="sx-hn-tags"><span class="ntag ${node[1]}">${node[0]}</span></span>`:""}</span>
+      <span class="hn sx-hcol-sticky"><b class="sx-hn-title"><span class="sx-hn-name"><span class="sx-marquee-inner">${d.name}</span></span></b>${node?`<span class="sx-hn-tags"><span class="ntag ${node[1]}"${node[2]?` title="${node[2]}"`:""}>${node[0]}</span></span>`:""}</span>
       <span class="r sx-hcell"><b class="sx-hcell-main">${f(mv)}</b><span class="sx-hcell-sub">${sh.toLocaleString("zh-CN")}股</span></span>
       <span class="r sx-hcell"><b class="sx-hcell-main">${px(d.price)}</b><span class="sx-hcell-sub">${px(avg)}</span></span>
       <span class="r sx-hcell"><b class="sx-hcell-main ${sgn(pnl)}">${pnlSign}${f(pnl)}</b><span class="sx-hcell-sub ${sgn(pnl)}">${pnlSign}${pct(cost?pnl/cost:0,1)}</span></span>
@@ -2907,9 +2989,12 @@ function posCard(g,cap=0){
   const {d,lots,sh,cost,mv,avg}=g, z=d.zones, yoc=d.ttm_dps/avg;
   const netRecv=g.rc.gross-(g.rc.tax||0), dilCost=cost-netRecv, dilAvg=sh?dilCost/sh:avg;
   const weight=cap>0?pct(mv/cap,1):"";
+  const capPct=singleCapPct(), wPct=cap>0?mv/cap*100:0, overCap=capPct>0&&d.industry!=="ETF"&&wPct>=capPct;
+  const rp=rightPullback(d,overCap);
+  const capNote=overCap?`<div class="sx-cap-note">当前占总资产 <b>${wPct.toFixed(1)}%</b>（已达 ${capPct}% 单股上限），按纪律暂停加仓，仅关注止盈线。</div>`:(capPct>0&&d.industry!=="ETF"&&cap>0&&z&&d.price<=z.buy?`<div class="sx-cap-note is-ok">已触及买入参考价，距 ${capPct}% 单股上限还可配约 <b data-private>${cny(Math.max(0,cap*capPct/100-mv))}</b>。</div>`:(rp?`<div class="sx-cap-note is-pb"><b>右侧回踩参考</b>：${rp.reason}，估值未过热${capPct>0&&cap>0?`；距 ${capPct}% 单股上限还可配约 <b data-private>${cny(Math.max(0,cap*capPct/100-mv))}</b>`:""}（仅作仓位不足时的不追高窗口参考）。</div>`:""));
   const nodes=z?[
-    ["加仓二档",Math.min(z.heavy,avg*0.9),"达到低位线与成本价九折中较低的一条线",d.price<=Math.min(z.heavy,avg*0.9),"buy"],
-    ["加仓一档",z.buy,"买入参考价（偏低区上沿）",d.price<=z.buy,"buy"],
+    ["加仓二档",Math.min(z.heavy,avg*0.9),"达到低位线与成本价九折中较低的一条线",d.price<=Math.min(z.heavy,avg*0.9),overCap?"cap":"buy"],
+    ["加仓一档",z.buy,"买入参考价（偏低区上沿）",d.price<=z.buy,overCap?"cap":"buy"],
     ["止盈一档",z.profit,"达到高位线",d.price>=z.profit,"sell"],
     ["止盈二档",z.profit*1.15,"达到高位线的 115%",d.price>=z.profit*1.15,"sell"]]:[];
   const lotItems=lots.map(l=>{
@@ -2931,7 +3016,8 @@ function posCard(g,cap=0){
       <div class="sx-hb-kv"><span class="k">未来12月税后分红</span><b class="v">${cny(g.gross-g.tax)}</b><span class="sub">税前 ${cny(g.gross)} · 税 ${cny(g.tax)}</span></div>
       <div class="sx-hb-kv sx-hb-kv-wide"><span class="k">含息收益拆解</span><b class="v ${sgn(g.total)}">${g.total>0?"+":""}${cny(g.total)}</b><span class="sub">价差 ${cny(g.gain)} + 已收 ${cny(g.rc.gross)}${divCount(g.rc)} − 补税 ${cny(g.rc.tax)}</span></div>
     </div>
-    ${nodes.length?`<div class="sx-hb-nodes">${nodes.map(n=>`<div class="sx-hb-node${n[3]?` hit ${n[4]}`:""}" title="${n[2]}"><span class="k">${n[0]}${n[3]?" · 触发":""}</span><b>${px(n[1])}</b></div>`).join("")}</div>`:""}
+    ${capNote}
+    ${nodes.length?`<div class="sx-hb-nodes">${nodes.map(n=>`<div class="sx-hb-node${n[3]?` hit ${n[4]}`:""}" title="${n[2]}"><span class="k">${n[0]}${n[3]?(n[4]==="cap"?" · 超限暂停":" · 触发"):""}</span><b>${px(n[1])}</b></div>`).join("")}</div>`:""}
     <details class="sx-hb-lots"${lots.length<=3?" open":""}><summary>买入批次与免税（${lots.length}）</summary><div class="sx-lot-list">${lotItems}</div></details>
   </div>`;
 }
@@ -3816,6 +3902,7 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>goto({hold:"#/h
 $("#home").onclick=e=>{e.preventDefault();state.poolSearchOpen=false;state.f={q:"",ind:"",st:defaultView(),minY:0};state.routeScroll||={};state.routeScroll["#/"]=0;if(state.routeKey==="#/")window.scrollTo({top:0,behavior:"instant"});goto("#/")};
 async function load({keepHoldings=false}={}){
   state.cache={};
+  if(!state.profiles){fetch("/profiles.json").then(r=>r.ok?r.json():{}).then(p=>{state.profiles=p||{};if(state.detail&&state.tab==="pool"){const d=state.cache[state.detail];if(d)renderDetail(d)}}).catch(()=>{state.profiles={}})}
   api("/api/version").then(v=>{const e=document.getElementById("ver"); if(e) e.textContent="v"+v.version}).catch(()=>{}); try{state.privacy=localStorage.getItem("privacy")==="1"}catch(e){} state.pool=await api("/api/pool"); state.quoteDates=quoteMarkets(state.pool.stocks); if(!keepHoldings){restoreHoldings(state.holdings,normalizeBackup(await api("/api/holdings")));savedHoldings=JSON.stringify(state.holdings)}state.pool.stocks.forEach(applyZones);
   if(!state.viewInit){state.f.st=defaultView(); state.viewInit=true}
   $("#updated").textContent=poolLatest()?"最近行情日 "+poolLatest():"尚无数据，请到「设置」刷新";

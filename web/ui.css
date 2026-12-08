@@ -5758,3 +5758,15 @@ table.pool.is-etf-view td.sx-health-cell {
   background-size: 200% 100%;
   animation: sx-shimmer 1.4s ease-in-out infinite;
 }
+.sx-contact-acts {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.sx-contact-acts .btn,
+.sx-contact-acts .cpy {
+  margin-left: 0;
+  white-space: nowrap;
+}

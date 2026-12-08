@@ -457,7 +457,10 @@ seo_head = (
     f'<meta property="og:url" content="{SITE_ORIGIN}/">\n'
     f'<script type="application/ld+json">{home_ld}</script>'
 )
-html = html.replace("<head>", "<head>\n" + seo_head, 1)
+if '<meta charset="utf-8">' in html:
+    html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n' + seo_head, 1)
+else:
+    html = html.replace("<head>", "<head>\n" + seo_head, 1)
 
 top_links = "".join(
     f'<li><a href="./stock/{esc(s["code"])}/">{esc(s["name"])}（{esc(s["code"])}）— 股息率 {esc(fmt_pct(s.get("yield"), 2))}</a></li>'

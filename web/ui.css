@@ -5731,6 +5731,7 @@ table.pool.is-etf-view td.sx-health-cell {
 }
 .sx-skel-card {
   padding: 20px 22px;
+  min-height: 68vh;
   display: flex;
   flex-direction: column;
   gap: 16px;

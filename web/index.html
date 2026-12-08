@@ -1087,18 +1087,18 @@ const GUIDE=[
       <button class="lay" data-go="prem"><em>②</em><span><b>行业溢价</b>风险越高，要得越多</span><i>去改 →</i></button>
       <button class="lay" data-go="ov"><em>③</em><span><b>个股单独设定</b>对某只股票单独调整，优先级最高</span><i>去看 →</i></button></div>
     <div class="gnote">初始要求是按行业给的通用参考。每家公司情况不同，若你有自己的研究判断，建议按需调整。</div>`},
- {t:"加入交流群，一起聊聊",last:1,h:()=>`${commCard()}<div class="gnote">收息佬是一个人在做的小工具，你的反馈会直接影响下一个版本。不方便加微信也没关系，设置页「关于收息佬」里还有公众号、小红书和邮箱。</div>`}
+ {t:"关注公众号，获取更新",last:1,h:()=>`${commCard()}<div class="gnote">收息佬是一个人在做的小工具，版本更新与红利工具动态都会发在公众号。需要反馈问题或提建议，也可以到设置页「关于收息佬」查看联系方式。</div>`}
 ];
 /* 「复制」按钮:data-copy 里的文字写入剪贴板(设置页和使用指引共用) */
 function bindCopy(root=document){root.querySelectorAll(".cpy").forEach(b=>b.onclick=async()=>{const t=b.dataset.copy, o=b.textContent; let ok=false;
     try{await navigator.clipboard.writeText(t); ok=true}catch(e){try{const ta=document.createElement("textarea"); ta.value=t; document.body.appendChild(ta); ta.select(); ok=document.execCommand("copy"); ta.remove()}catch(e2){}}
     b.textContent=ok?"已复制":"请手动复制"; setTimeout(()=>{b.textContent=o},1500)})}
-/* ---------- 交流群入口:二维码放 web/wechat-qr.png(没有就只显示微信号) ---------- */
-const WECHAT_ID="wind126";
+/* ---------- 公众号与反馈入口:二维码放 web/mp-qr.png(没有就自动降级为公众号 ID 卡片) ---------- */
+const MP_NAME="快乐收息佬", MP_ID="happyshouxilao", FEEDBACK_URL="";
 function commCard(){
-  return `<div class="comm"><img class="cqr" src="/wechat-qr.png" alt="微信二维码" onerror="this.closest('.comm').classList.add('noqr');this.remove()">
-    <div class="ct"><b>加我微信，进交流群</b><p>一起聊红利投资、反馈问题、说说你想要的功能。加好友时备注「收息佬」，拉你进群。</p>
-      <div class="wid"><span>微信号</span><b>${WECHAT_ID}</b><button class="btn sm cpy" type="button" data-copy="${WECHAT_ID}">复制</button></div></div></div>`}
+  return `<div class="comm"><img class="cqr" src="/mp-qr.png" alt="微信公众号二维码" onerror="this.closest('.comm').classList.add('noqr');this.remove()">
+    <div class="ct"><b>关注微信公众号「${MP_NAME}」</b><p>接收版本更新通知、红利工具使用技巧与数据口径说明，也欢迎在公众号后台留言反馈。</p>
+      <div class="wid"><span>公众号 ID</span><b>${MP_ID}</b><button class="btn sm cpy" type="button" data-copy="${MP_ID}">复制</button></div></div></div>`}
 const topDialog=w=>[...document.querySelectorAll(".mask,.a2mask")].at(-1)===w;
 function showGuide(startAt){
   if(document.getElementById("guide")) return;
@@ -1208,7 +1208,21 @@ function renderPool(restoreFocus=""){
     </dl>
     <p class="note">以上均为研究估算，分红可能随经营变化。</p></div>
   </details>`;
-  const bindRows=()=>document.querySelectorAll("tr.row").forEach(tr=>tr.onclick=e=>{const f=e.target.closest("button.fav"),risk=e.target.closest("[data-risk]"),health=e.target.closest("[data-health]"); if(f){toggleFav(f.dataset.fav);return} if(risk){togglePoolRisk(risk);return} if(health){openDetail(tr.dataset.code);return} openDetail(tr.dataset.code)});
+  const pfTimers=new WeakMap();
+  const prefetchStock=code=>{
+    if(!code||state.cache[code]) return;
+    state._pfInflight=state._pfInflight||new Set();
+    if(state._pfInflight.has(code)) return;
+    state._pfInflight.add(code);
+    api("/api/stock/"+code).then(d=>{if(d)state.cache[code]=d}).catch(()=>{}).finally(()=>state._pfInflight.delete(code));
+  };
+  const bindRows=()=>document.querySelectorAll("tr.row").forEach(tr=>{
+    const c=tr.dataset.code;
+    tr.onpointerenter=e=>{if(e.pointerType==="mouse"){clearTimeout(pfTimers.get(tr)); pfTimers.set(tr,setTimeout(()=>prefetchStock(c),60))}};
+    tr.onpointerleave=()=>clearTimeout(pfTimers.get(tr));
+    tr.onpointerdown=()=>prefetchStock(c);
+    tr.onclick=e=>{const f=e.target.closest("button.fav"),risk=e.target.closest("[data-risk]"),health=e.target.closest("[data-health]"); if(f){toggleFav(f.dataset.fav);return} if(risk){togglePoolRisk(risk);return} if(health){openDetail(c);return} openDetail(c)};
+  });
   $(".sx-sort-direction").onclick=()=>{state.sort.dir*=-1;renderPool(".sx-sort-direction")};
   // 只刷新表格，不重建输入框，避免打断中文输入法
   const syncSearch=()=>{
@@ -1505,7 +1519,7 @@ function renderDetail(d){
   <div class="card sx-detail-overview">
     <div class="sx-detail-top">
       <div class="pos-head sx-detail-heading"><h2 style="margin:0;font-size:20px">${d.name}</h2>${isHeld?'<a href="#/hold" class="sx-detail-held" title="点击查看我的持仓">已持仓</a>':""}<span class="mute">${d.code} · ${d.industry}${d.consec?` · 连续分红 ${d.consec} 年`:""}</span> ${stagHtml(d.industry)}</div>
-      <div class="sx-detail-actions"><button class="btn" id="favbtn">${favSet().has(d.code)?"★ 已自选":"☆ 加入自选"}</button><button class="btn primary" id="addpos">＋ 录入交易</button>${window.SHOUXI_STATIC?"":'<button class="btn" id="rmstk" title="有买入或卖出历史时需先处理记录">移出股票池</button>'}</div>
+      <div class="sx-detail-actions"><button class="btn" id="stock-card-btn" title="生成个股体检速览图">速览图</button><button class="btn" id="favbtn">${favSet().has(d.code)?"★ 已自选":"☆ 加入自选"}</button><button class="btn primary" id="addpos">＋ 录入交易</button>${window.SHOUXI_STATIC?"":'<button class="btn" id="rmstk" title="有买入或卖出历史时需先处理记录">移出股票池</button>'}</div>
     </div>
     <div class="sx-detail-trio">
       <div class="kpi is-primary">
@@ -1625,6 +1639,7 @@ function renderDetail(d){
     ShouxiUI.enhance();
   });
   $("#ovclear").onclick=()=>setOv(null);
+  $("#stock-card-btn").onclick=()=>openStockShareCard(d);
   $("#favbtn").onclick=()=>{setFav(d.code,!favSet().has(d.code)); renderDetail(d)};
   $("#addpos").onclick=()=>{state.prefill=d.code;state.entryIntent=true;goto("#/hold")};
   document.querySelectorAll(".sx-eh-row[data-eh-code]").forEach(row=>row.onclick=e=>{state.pendingDetailFrom={type:"drill",code:d.code,name:d.name,to:row.dataset.ehCode};if(e.target.closest("a"))return;openDetail(row.dataset.ehCode)});
@@ -3159,6 +3174,136 @@ function openShareCard(d){
   };
   document.addEventListener("keydown",kd);document.body.appendChild(w);ShouxiUI.enhance();
 }
+function openStockShareCard(d){
+  let dark=document.documentElement.dataset.theme==="dark";
+  const w=document.createElement("div"); w.className="mask";
+  w.innerHTML=`<div class="dlg sx-share-dlg" role="dialog" aria-label="生成个股体检速览图">
+    <h3>${ShouxiUI.escape(d.name)} · 体检速览图</h3>
+    <div class="sx-share-stage"><img id="sx-share-img" alt="收息佬个股速览图预览"></div>
+    <div class="sx-share-bar">
+      <button type="button" class="btn sm" data-sh="theme"></button>
+      <div style="display:flex;gap:8px"><button type="button" class="btn" data-x="0">关闭</button><button type="button" class="btn primary" data-sh="save">保存图片</button></div>
+    </div>
+  </div>`;
+  const wrapText=(ctx,txt,x,y,maxW,lh,maxLines=3)=>{
+    let line="", n=0;
+    for(const ch of String(txt||"")){
+      if(ctx.measureText(line+ch).width>maxW){
+        n++;
+        if(n>=maxLines){ctx.fillText(line.slice(0,-1)+"…",x,y);return y+lh}
+        ctx.fillText(line,x,y); y+=lh; line=ch;
+      }else line+=ch;
+    }
+    if(line) ctx.fillText(line,x,y);
+    return y+lh;
+  };
+  const draw=()=>{
+    const cv=document.createElement("canvas"), W=750, H=1040; cv.width=W; cv.height=H;
+    const ctx=cv.getContext("2d");
+    const T=dark
+      ?{bg1:"#141518",bg2:"#1c1d22",card:"#212329",line:"rgba(255,255,255,.09)",ink:"#f3f0e8",mute:"#9a968c",acc:"#d4b475",accBg:"rgba(212,180,117,.14)",dotBg:"#d4b475",dotInk:"#141518",g:"#4cc38a",y:"#e5a93b",r:"#e36868",na:"#7e8493"}
+      :{bg1:"#fbf9f3",bg2:"#f3efe3",card:"#ffffff",line:"rgba(26,24,18,.08)",ink:"#1c1b18",mute:"#757168",acc:"#9a7a3f",accBg:"rgba(154,122,63,.11)",dotBg:"#1c1b18",dotInk:"#fbf9f3",g:"#25855a",y:"#c27814",r:"#c53b3b",na:"#8a8d96"};
+    const rr=(x,y,rw,rh,r)=>{ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+rw,y,x+rw,y+rh,r);ctx.arcTo(x+rw,y+rh,x,y+rh,r);ctx.arcTo(x,y+rh,x,y,r);ctx.arcTo(x,y,x+rw,y,r);ctx.closePath()};
+    const f=(sz,wt=400)=>`${wt} ${sz}px -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif`;
+    const g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,T.bg1); g.addColorStop(1,T.bg2); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    // Header
+    ctx.fillStyle=T.accBg; rr(ctx,48,46,164,36,18); ctx.fill();
+    ctx.fillStyle=T.acc; ctx.font=f(19,600); ctx.fillText("收息佬 · 体检速览",64,71);
+    ctx.fillStyle=T.mute; ctx.font=f(19,400); ctx.textAlign="right"; ctx.fillText(`行情 ${d.date||""}`,W-48,71); ctx.textAlign="left";
+    // Stock title + status
+    ctx.fillStyle=T.ink; ctx.font=f(44,800); ctx.fillText(d.name||d.code,48,142);
+    const stLab=lab(d)||"–";
+    const stW=ctx.measureText(stLab).width+34;
+    ctx.fillStyle=T.accBg; rr(ctx,W-48-Math.max(106,stW),104,Math.max(106,stW),42,21); ctx.fill();
+    ctx.fillStyle=T.acc; ctx.font=f(21,700); ctx.textAlign="center"; ctx.fillText(stLab,W-48-Math.max(106,stW)/2,133); ctx.textAlign="left";
+    ctx.fillStyle=T.mute; ctx.font=f(21,400); ctx.fillText(`${d.code} · ${d.industry}${d.consec?` · 连续分红 ${d.consec} 年`:""}`,48,180);
+    // 3 KPIs
+    const z=d.zones, kW=(W-96-24)/3, ky=212;
+    const kpis=[
+      ["现价股息率",pct(d.yield),d.normalized?`近3年均 ${num(d.ttm_dps)}${cu(d)}`:`每股分红 ${num(d.ttm_dps,d.market==="hk"?3:2)}${cu(d)}`],
+      ["当前价格",`${px(d.price)} ${cu(d)}`,z?(d.price<=z.buy?"已低于参考价":`距参考价 ${pct(1-z.buy/d.price,1)}`):"–"],
+      ["买入参考价",z?`${px(z.buy)} ${cu(d)}`:"–",z?`要求息率 ≥ ${pct(d.floor,2)}`:"数据不足"]
+    ];
+    kpis.forEach((k,i)=>{
+      const x=48+i*(kW+12);
+      ctx.fillStyle=T.card; rr(ctx,x,ky,kW,144,18); ctx.fill();
+      ctx.strokeStyle=T.line; ctx.lineWidth=1.5; ctx.stroke();
+      ctx.fillStyle=T.mute; ctx.font=f(19,500); ctx.fillText(k[0],x+18,ky+38);
+      ctx.fillStyle=i===0?T.acc:T.ink; ctx.font=f(32,800); ctx.fillText(k[1],x+18,ky+88);
+      ctx.fillStyle=T.mute; ctx.font=f(17,400); ctx.fillText(k[2],x+18,ky+122);
+    });
+    // Profile or ETF summary
+    let cy=380;
+    const prof=d.industry==="ETF"?null:profileOf(d.code);
+    if(prof&&prof.one){
+      ctx.fillStyle=T.card; rr(ctx,48,cy,W-96,158,18); ctx.fill();
+      ctx.strokeStyle=T.line; ctx.stroke();
+      ctx.fillStyle=T.ink; ctx.font=f(21,700); ctx.fillText("公司速览",70,cy+38);
+      let tx=170;
+      (prof.tags||[]).slice(0,3).forEach(tg=>{
+        ctx.font=f(16,600); const tw=ctx.measureText(tg).width+20;
+        ctx.fillStyle=T.accBg; rr(ctx,tx,cy+17,tw,28,14); ctx.fill();
+        ctx.fillStyle=T.acc; ctx.fillText(tg,tx+10,cy+37); tx+=tw+8;
+      });
+      ctx.fillStyle=T.ink; ctx.font=f(22,400);
+      wrapText(ctx,prof.one,70,cy+80,W-140,32,2);
+      cy+=178;
+    }
+    // Health 5 lights OR ETF 6 profile metrics
+    if(d.industry==="ETF"){
+      const ep=d.etf_profile||{};
+      const items=[
+        ["基金规模",ep.scale!=null?ep.scale.toFixed(1)+" 亿":"–"],
+        ["综合费率",ep.total_fee!=null?ep.total_fee.toFixed(2)+"%":"–"],
+        ["前十集中度",ep.top10_weight!=null?ep.top10_weight.toFixed(1)+"%":"–"],
+        ["成立日期",ep.inception||"–"],
+        ["历史派息",ep.div_count!=null?ep.div_count+" 次":"–"],
+        ["跟踪指数",ep.index_name||"–"]
+      ];
+      ctx.fillStyle=T.card; rr(ctx,48,cy,W-96,300,18); ctx.fill(); ctx.strokeStyle=T.line; ctx.stroke();
+      ctx.fillStyle=T.ink; ctx.font=f(22,700); ctx.fillText("基金概况",70,cy+42);
+      items.forEach((it,i)=>{
+        const col=i%2, row=Math.floor(i/2), ix=70+col*316, iy=cy+92+row*68;
+        ctx.fillStyle=T.mute; ctx.font=f(18,400); ctx.fillText(it[0],ix,iy);
+        ctx.fillStyle=T.ink; ctx.font=f(23,700); ctx.fillText(String(it[1]).slice(0,14),ix,iy+30);
+      });
+    }else{
+      const L=(d.health&&d.health.lights)||{}, keys=[["div","分红能力"],["earn","盈利质量"],["stab","分红稳定"],["safe","财务安全"],["val","估值水平"]];
+      const boxH=304;
+      ctx.fillStyle=T.card; rr(ctx,48,cy,W-96,boxH,18); ctx.fill(); ctx.strokeStyle=T.line; ctx.stroke();
+      ctx.fillStyle=T.ink; ctx.font=f(22,700); ctx.fillText("公司体检（五项红绿灯）",70,cy+42);
+      keys.forEach(([k,nm],i)=>{
+        const it=L[k]||{lv:"na",head:"–"}, ry=cy+84+i*44;
+        const col=T[it.lv]||T.na;
+        ctx.fillStyle=col; ctx.beginPath(); ctx.arc(82,ry-7,7,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle=T.ink; ctx.font=f(21,600); ctx.fillText(nm,104,ry);
+        ctx.fillStyle=T.mute; ctx.font=f(20,500); ctx.textAlign="right"; ctx.fillText(it.head||"–",W-72,ry); ctx.textAlign="left";
+      });
+    }
+    // Footer brand
+    ctx.strokeStyle=T.line; ctx.lineWidth=2; ctx.setLineDash([8,6]);
+    ctx.beginPath(); ctx.moveTo(48,906); ctx.lineTo(W-48,906); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle=T.dotBg; rr(ctx,48,932,56,56,16); ctx.fill();
+    ctx.fillStyle=T.dotInk; ctx.font=f(28,800); ctx.textAlign="center"; ctx.fillText("息",76,970); ctx.textAlign="left";
+    ctx.fillStyle=T.ink; ctx.font=f(25,700); ctx.fillText("收息佬",120,956);
+    ctx.fillStyle=T.mute; ctx.font=f(19,400); ctx.fillText("仅作公开数据整理，不构成投资建议",120,986);
+    ctx.fillStyle=T.acc; ctx.font=f(23,600); ctx.textAlign="right"; ctx.fillText("shouxilao.app",W-48,970); ctx.textAlign="left";
+    const url=cv.toDataURL("image/png");
+    w.querySelector("#sx-share-img").src=url;
+    w.querySelector('[data-sh="theme"]').textContent=dark?"深色私行黑金":"浅色香槟金";
+    return url;
+  };
+  let curUrl=draw();
+  const close=()=>{w.remove();document.removeEventListener("keydown",kd);ShouxiUI.enhance()};
+  const kd=e=>{if(e.key==="Escape"&&topDialog(w))close()};
+  w.onclick=e=>{
+    const sh=e.target.closest("[data-sh]")?.dataset.sh;
+    if(sh==="theme"){dark=!dark;curUrl=draw();return}
+    if(sh==="save"){const a=document.createElement("a");a.href=curUrl;a.download=`收息佬-${d.name}-${d.code}.png`;a.click();return}
+    if(e.target===w||e.target.dataset.x==="0")close();
+  };
+  document.addEventListener("keydown",kd);document.body.appendChild(w);ShouxiUI.enhance();
+}
 const notice=msg=>dlg({title:"提示",msg:String(msg).replace(/\n/g,"<br>"),ok:"知道了",cancel:""});
 const infoBtn=(title,msg,label="")=>label
   ?`<button type="button" class="sx-entry-help sx-info-trigger" data-info-title="${ShouxiUI.escape(title)}" data-info-msg="${ShouxiUI.escape(msg)}">${ShouxiUI.escape(label)} ${ShouxiUI.icon("info")}</button>`
@@ -3718,7 +3863,7 @@ function renderSettings(){
       const cell=([k,b])=>`<div class="vs-c ${k}">${b}</div>`;
       return `<div class="vs-grid"><div class="vs-h0"></div><div class="vs-h${web?" cur":""}"><b>网页版</b>${web?'<i>你在用</i>':""}<span>shouxilao.app</span></div><div class="vs-h${web?"":" cur"}"><b>本地版</b>${web?"":'<i>你在用</i>'}<span>Mac · Windows · 安卓</span></div>${rows.map(([n,a,b])=>`<div class="vs-k">${n}</div>${cell(a)}${cell(b)}`).join("")}</div>`})()}
     <p class="note" style="margin-top:12px">备份文件两版通用，网页版导出后可在本地版「从备份恢复」。</p></div>
-  <div class="card" id="commcard"><h2>交流群</h2>${commCard()}</div>
+  <div class="card" id="commcard"><h2>关注公众号</h2>${commCard()}</div>
   <div class="card sx-donate-card" id="donatecard">
     <div class="sx-donate-qr-wrap">
       <div class="sx-donate-qr"><img src="/donate-wx.png" alt="收息佬微信赞赏码"></div>
@@ -3737,8 +3882,9 @@ function renderSettings(){
     <div class="abver"><span>当前版本 <b id="curver">v?</b></span><button class="btn sm" id="chkupd" type="button">检查更新</button><span class="sub" id="updmsg"></span></div>
     <ul class="contact">
       ${window.SHOUXI_STATIC?`<li><span>下载电脑版 / 安卓版</span><a href="https://pan.quark.cn/s/b833157f00d8" target="_blank" rel="noopener">夸克网盘</a><em>提取码 wVhN</em><button class="btn sm cpy" type="button" data-copy="wVhN">复制提取码</button></li>`:""}
-      <li><span>微信公众号</span><b>快乐收息佬</b><em>happyshouxilao</em><button class="btn sm cpy" type="button" data-copy="happyshouxilao">复制 ID</button></li>
+      <li><span>微信公众号</span><b>${MP_NAME}</b><em>${MP_ID}</em><button class="btn sm cpy" type="button" data-copy="${MP_ID}">复制 ID</button></li>
       <li><span>小红书</span><b>收息佬</b><em>happyshouxilao</em><button class="btn sm cpy" type="button" data-copy="happyshouxilao">复制 ID</button></li>
+      <li><span>建议与报错</span>${FEEDBACK_URL?`<a class="btn sm" href="${FEEDBACK_URL}" target="_blank" rel="noopener">填写反馈表 ›</a>`:`<a href="mailto:shouxilao@foxmail.com?subject=${encodeURIComponent("收息佬建议与报错")}">发邮件反馈</a><em>或公众号后台留言</em>`}</li>
       <li><span>邮件</span><a href="mailto:shouxilao@foxmail.com">shouxilao@foxmail.com</a></li>
     </ul>
     <details class="slo chlog" id="chlog" data-key="chlog"><summary><span>版本更新说明</span><i>›</i></summary><div class="slob chlogbody" id="chlogbody"><div class="sub">加载中…</div></div></details>

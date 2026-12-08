@@ -5771,3 +5771,8 @@ table.pool.is-etf-view td.sx-health-cell {
   margin-left: 0;
   white-space: nowrap;
 }
+/* 跳过视口外股票行的首屏布局计算，显著降低移动端 TBT */
+table.pool tbody tr.row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}

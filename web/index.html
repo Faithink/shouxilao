@@ -1244,8 +1244,15 @@ function renderPool(restoreFocus=""){
   syncSearchAccess();syncSearch();
   $("#msort").onchange=e=>{const k=e.target.value; state.sort={key:k,dir:k==="yield"?-1:1}; renderPool("#msort")};
   document.querySelectorAll("#mkseg [data-mk]").forEach(c=>c.onclick=()=>{state.f.mk=c.dataset.mk; try{localStorage.setItem("mk",c.dataset.mk)}catch(e){} state.f.ind=""; renderPool(`#mkseg [data-mk="${c.dataset.mk}"]`)});
-  const strip=$("#indstrip"), on=strip&&strip.querySelector(".chip.on"); if(on&&on.dataset.ind) strip.scrollLeft=on.offsetLeft-strip.clientWidth/2+on.offsetWidth/2;
-  const scopes=$(".sx-filter-card>.chips");scopes.scrollLeft=savedStrip.scope;if($("#mkseg"))$("#mkseg").scrollLeft=savedStrip.market;if(!ind)strip.scrollLeft=savedStrip.industry;
+  const strip=$("#indstrip"), on=strip&&strip.querySelector(".chip.on");
+  const needStripScroll=(on&&on.dataset.ind)||savedStrip.scope||savedStrip.market||(!ind&&savedStrip.industry);
+  if(needStripScroll) requestAnimationFrame(()=>{
+    if(on&&on.dataset.ind&&strip.isConnected) strip.scrollLeft=on.offsetLeft-strip.clientWidth/2+on.offsetWidth/2;
+    const scopes=$(".sx-filter-card>.chips");
+    if(scopes&&savedStrip.scope) scopes.scrollLeft=savedStrip.scope;
+    if($("#mkseg")&&savedStrip.market) $("#mkseg").scrollLeft=savedStrip.market;
+    if(!ind&&strip&&strip.isConnected&&savedStrip.industry) strip.scrollLeft=savedStrip.industry;
+  });
   // 点状态/行业标签:只换列表和高亮,不重建标签栏(不跳回最左边)
   const syncList=()=>{rows=calc(); $("#tb").innerHTML=rowsHtml(rows); syncSearch(); bindRows()};
   $("#tb").onclick=e=>{if(!e.target.closest("[data-pool-reset]"))return;if(q_()){$(".sx-search-clear").click()}else{state.f={...state.f,q:"",ind:"",st:"",mk:""};try{localStorage.setItem("mk","")}catch(_){}renderPool('[data-st=""]')}};

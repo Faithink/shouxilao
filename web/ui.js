@@ -193,15 +193,32 @@
     document.querySelector('#entry')?.setAttribute('aria-busy', String(busy));
   }
 
+  let marqueeFrame = 0;
   function syncMarquees() {
-    document.querySelectorAll('.sx-hn-name, table.pool .sx-name').forEach(box => {
-      const inner = box.querySelector('.sx-marquee-inner');
-      if (!inner) return;
-      box.classList.remove('is-marquee');
-      box.style.removeProperty('--sx-marquee-dist');
-      box.style.removeProperty('--sx-marquee-dur');
-      const overflow = inner.scrollWidth - box.clientWidth;
-      if (overflow > 2 && box.clientWidth > 0) {
+    if (marqueeFrame) cancelAnimationFrame(marqueeFrame);
+    marqueeFrame = requestAnimationFrame(() => {
+      marqueeFrame = 0;
+      const items = [];
+      document.querySelectorAll('.sx-hn-name, table.pool .sx-name').forEach(box => {
+        const inner = box.querySelector('.sx-marquee-inner');
+        if (!inner) return;
+        if (box.classList.contains('is-marquee')) {
+          box.classList.remove('is-marquee');
+          box.style.removeProperty('--sx-marquee-dist');
+          box.style.removeProperty('--sx-marquee-dur');
+        }
+        items.push([box, inner]);
+      });
+      if (!items.length) return;
+      // 批量读：只触发一次 layout，避免 200+ 行交替读写导致的强制重排
+      const toEnable = [];
+      for (const [box, inner] of items) {
+        const cw = box.clientWidth;
+        const overflow = inner.scrollWidth - cw;
+        if (overflow > 2 && cw > 0) toEnable.push([box, overflow]);
+      }
+      // 批量写
+      for (const [box, overflow] of toEnable) {
         const dist = overflow + 6;
         const dur = Math.max(5.5, Math.min(13, dist / 18 + 3.5));
         box.style.setProperty('--sx-marquee-dist', `-${dist}px`);

@@ -1079,7 +1079,7 @@ const GUIDE=[
     <div class="r buy"><span>加仓一档</span><i></i><em>达到买入参考价</em></div>
     <div class="r buy"><span>加仓二档</span><i></i><em>低位线与成本价九折取低</em></div></div>
     <div class="gnote">达到观察线的持仓会出现在顶部的「价格提醒」里。A 股和港股分开显示；港股用港元，不算红利税。</div>
-    <div class="gact"><button class="btn sm" data-go="hold">去录入持仓 →</button></div>`},
+    <div class="gact"><button class="btn sm" data-go="hold">去录入交易 →</button></div>`},
   {t:"重点：自定义你的股息率要求",h:()=>`<div class="gform"><b>要求股息率 = 国债 + 行业溢价 + 个股追加</b><em>股息率达到这个数，价格才算合适</em></div>
     ${reqStatic()}
     <div class="glayers">
@@ -1979,7 +1979,7 @@ async function importBackupFile(f,after,opts={}){
   let raw;try{raw=JSON.parse(await f.text())}catch(x){return notice("这不是有效的收息佬持仓备份文件，当前数据未改动")}
   return importBackupData(raw,after,opts);
 }
-const AI_IMPORT_PROMPT=`请帮我把截图里的股票持仓或交易记录整理成「收息佬」可直接导入的 JSON 备份文件。
+const AI_IMPORT_PROMPT=`请帮我把截图里的股票「历史成交/交割单」（或持仓汇总）整理成「收息佬」可直接导入的 JSON 记录。
 
 严格按以下格式输出纯 JSON（不要多余解释，方便我直接复制或保存为 holdings.json 导入）：
 {
@@ -2007,7 +2007,7 @@ const AI_IMPORT_PROMPT=`请帮我把截图里的股票持仓或交易记录整�
 
 严格遵守以下规则：
 1. 过滤非股票交易：只提取「已成」的股票或 ETF 买入/卖出记录；一律忽略国债逆回购/融券回购（如 GC001、R-001）、新股申购/配售、货币基金、已撤单及成交数为 0 的记录。
-2. 买入放 lots，卖出放 sells（若截图是当前持仓汇总，全部放 lots，sells 留空 []）。
+2. 优先保留完整交易过程：逐笔买入放 lots，逐笔卖出放 sells（不要自行合并加减仓或只保留最终余额，系统会按先买先卖自动计算当前持仓与落袋收益）；仅当截图是「当前持仓汇总」无历史成交时，才全部放 lots、sells 留空 []。
 3. 价格与数量：同时出现委托价/成交均价时，优先取实际成交均价与实际成交数量，填纯正数，不带币种符号或逗号。
 4. code：只填纯数字代码（A 股、B 股、ETF 填 6 位，港股补齐 5 位如 "00700"），去掉 SH/SZ/HK 前缀。
 5. date：严格为 YYYY-MM-DD（结合年份标题拼接；若持仓汇总无买入日期，暂填 "2025-01-02" 供导入后微调）。
@@ -2017,25 +2017,26 @@ const AI_IMPORT_PROMPT=`请帮我把截图里的股票持仓或交易记录整�
 function openAiImportGuide(after,{scene="append"}={}){
   const hasExisting=!!((state.holdings?.lots||[]).length||(state.holdings?.sells||[]).length);
   let merge=scene==="append"&&hasExisting;
-  const title=scene==="first"?"批量导入持仓":scene==="settings"?"批量导入（迁移 / 恢复）":"批量导入交易";
+  const title=scene==="settings"?"批量导入交易（迁移 / 恢复）":"批量导入交易";
   const lead=scene==="first"
-    ?"借助豆包 / DeepSeek 等外部 AI，3 步把券商截图转成持仓，核对后入库："
+    ?"借助豆包 / DeepSeek 等外部 AI，3 步把券商成交或持仓截图转成交易记录，核对后入库："
     :scene==="settings"
-    ?"借助外部 AI 批量迁入持仓，下一步逐条核对确认（不影响个人设置）："
+    ?"借助外部 AI 批量迁入交易记录，下一步逐条核对确认（不影响个人设置）："
     :"借助外部 AI 批量追加交易，自动核对股票池与重复记录：";
-  const modeSwitch=hasExisting?`<div class="sx-ai-mode"><span class="sub">导入方式</span><div class="seg" id="sx-ai-seg"><button type="button" data-m="merge" class="${merge?"on":""}">追加到现有持仓</button><button type="button" data-m="replace" class="${merge?"":"on"}">覆盖全部持仓</button></div></div>`:"";
+  const modeSwitch=hasExisting?`<div class="sx-ai-mode"><span class="sub">导入方式</span><div class="seg" id="sx-ai-seg"><button type="button" data-m="merge" class="${merge?"on":""}">追加到现有记录</button><button type="button" data-m="replace" class="${merge?"":"on"}">覆盖全部记录</button></div></div>`:"";
   const w=document.createElement("div"); w.className="mask";
   w.innerHTML=`<div class="dlg sx-ai-dlg" role="dialog" aria-label="${title}">
     <h3>${title}</h3>
     <p class="sub sx-ai-lead">${lead}</p>
     ${modeSwitch}
     <ol class="sx-ai-steps">
-      <li><b>截取记录</b>：券商 App「持仓汇总」或「历史成交/委托」截图。</li>
+      <li><b>截取记录</b>：优先截取券商 App「历史成交 / 交割单」；若只想快速看当下，也可截「当前持仓汇总」。</li>
       <li><b>发给 AI 转换</b>：截图 + 提示词发给豆包 / DeepSeek / ChatGPT。
         <div class="sx-ai-copy-row"><button type="button" class="btn sm primary" id="sx-ai-copy">一键复制 AI 提示词</button><span class="sub" id="sx-ai-cmsg"></span></div>
       </li>
       <li><b>粘贴或选文件</b>：填入下方后进入核对清单，勾选确认再保存。</li>
     </ol>
+    <p class="note" style="margin:6px 0 8px">提示：导入的买卖交易记录越完整，系统算出的<b>历史已实现收益、历年已收分红与红利税免税日</b>就越接近真实情况；仅导入「持仓汇总」只反映静态现况。</p>
     <textarea id="sx-ai-json" class="sx-ai-ta" rows="2" placeholder='粘贴 AI 返回的 JSON（以 { 开头 } 结尾）…' spellcheck="false"></textarea>
     <div class="acts">
       <button type="button" class="btn" data-x="0">关闭</button>
@@ -2317,7 +2318,7 @@ async function renderHold(){
   <h3 class="mksec">A 股 / B 股 <span class="sub">人民币</span></h3>
   <div class="sx-hold-layout"><div class="sx-hold-primary">${groups.length?`
   ${marketSummaryCard({title:"A 股 / B 股概览",T,f:cny,showTax:true,subBook:abBook})}
-  ${holdTable(groups,T,cap)}`:`<div class="card empty">${gH.length?"目前没有 A 股 / B 股持仓。":realRows.length||realH.length?"目前没有持仓（已全部卖出）。":`<b>还没有持仓记录</b><p class="sub" style="margin:6px 0 0">支持批量导入（借助外部 AI 将券商截图转成持仓），或手工逐笔录入。</p>`}${!(H.lots||[]).length?`<div class="sx-empty-acts"><button class="btn primary" type="button" id="hold-ai-first">批量导入</button><button class="btn" type="button" id="hold-first">手工录入第一笔</button><button class="btn" type="button" id="hold-import">导入备份</button></div>`:""}</div>`}${realRows.length?fold(sellCard(realRows,RT),`<b class="${sgn(RT.total)}">${cny(RT.total)}</b>`):""}
+  ${holdTable(groups,T,cap)}`:`<div class="card empty">${gH.length?"目前没有 A 股 / B 股持仓。":realRows.length||realH.length?"目前没有持仓（已全部卖出）。":`<b>还没有持仓记录</b><p class="sub" style="margin:6px 0 0">支持批量导入交易（借助外部 AI 将券商成交或持仓截图转成记录），或手工逐笔录入。</p>`}${!(H.lots||[]).length?`<div class="sx-empty-acts"><button class="btn primary" type="button" id="hold-ai-first">批量导入交易</button><button class="btn" type="button" id="hold-first">手工录入第一笔</button><button class="btn" type="button" id="hold-import">导入备份</button></div>`:""}</div>`}${realRows.length?fold(sellCard(realRows,RT),`<b class="${sgn(RT.total)}">${cny(RT.total)}</b>`):""}
   </div>${gH.length||realH.length?`<div class="sx-hold-hk">${hkSection(gH,realH,cap,hkBook)}</div>`:""}<aside class="sx-hold-secondary">${groups.length||gH.length||book.assets>0?fold(allocCard(allG,groups,T,book,gH.length),"",true):""}</aside></div>
   ${groups.length||gH.length?fold(divCal(cal,allDivCny,allNetDivCny,gH.length,yearlyRecv),`<b>${cny(cal.reduce((a,m)=>a+m.v,0))}</b>`,true):""}
   ${localNote()}
@@ -3060,6 +3061,9 @@ function dlg({title,msg="",body="",fields=[],ok="确定",cancel="取消",validat
   });
 }
 const askConfirm=(msg,ok="确定")=>dlg({title:msg,ok}).then(v=>v!==null);
+function openDonateModal(){
+  dlg({title:"请作者喝杯咖啡",body:`<div style="text-align:center;padding:4px 0 6px"><img src="/donate-wx.png" alt="收息佬微信赞赏码" style="width:196px;height:196px;border-radius:12px;border:1px solid var(--line);display:block;margin:0 auto 10px"><p class="note" style="margin:0;line-height:1.6">收息佬零广告、不卖课，域名与每日数据维护均由作者个人承担。<br>如果帮你省了时间或少踩过坑，欢迎微信扫码支持（手机端可长按保存识别）。</p></div>`,ok:"知道了",cancel:""});
+}
 function openShareCard(d){
   const w=document.createElement("div"); w.className="mask";
   let dark=document.documentElement.dataset.theme==="dark"||(document.documentElement.dataset.theme!=="light"&&matchMedia("(prefers-color-scheme:dark)").matches);
@@ -3073,6 +3077,7 @@ function openShareCard(d){
     </div>
     <p class="note" style="margin:4px 0 0;text-align:center">纯本地生成，不上传任何数据 · 手机端可直接长按图片保存</p>
     <div class="acts"><button class="btn" data-x="0">关闭</button><button class="btn primary" data-sh="save">保存图片</button></div>
+    <p class="sub" style="margin:8px 0 0;text-align:center"><button type="button" data-sh="donate" style="border:0;background:none;color:var(--mute);font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:3px">如果收息佬帮到了你，欢迎请作者喝杯咖啡 ›</button></p>
   </div>`;
   const rr=(ctx,x,y,rw,rh,r)=>{ctx.beginPath();ctx.roundRect(x,y,rw,rh,r);};
   const draw=()=>{
@@ -3170,6 +3175,7 @@ function openShareCard(d){
     if(sh==="theme"){dark=!dark;curUrl=draw();return}
     if(sh==="priv"){priv=!priv;curUrl=draw();return}
     if(sh==="save"){const a=document.createElement("a");a.href=curUrl;a.download=`收息佬-晒息卡-${d.date}.png`;a.click();return}
+    if(sh==="donate"){openDonateModal();return}
     if(e.target===w||e.target.dataset.x==="0")close();
   };
   document.addEventListener("keydown",kd);document.body.appendChild(w);ShouxiUI.enhance();
@@ -3184,6 +3190,7 @@ function openStockShareCard(d){
       <button type="button" class="btn sm" data-sh="theme"></button>
       <div style="display:flex;gap:8px"><button type="button" class="btn" data-x="0">关闭</button><button type="button" class="btn primary" data-sh="save">保存图片</button></div>
     </div>
+    <p class="sub" style="margin:8px 0 0;text-align:center"><button type="button" data-sh="donate" style="border:0;background:none;color:var(--mute);font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:3px">如果收息佬帮到了你，欢迎请作者喝杯咖啡 ›</button></p>
   </div>`;
   const wrapText=(ctx,txt,x,y,maxW,lh,maxLines=3)=>{
     let line="", n=0;
@@ -3300,6 +3307,7 @@ function openStockShareCard(d){
     const sh=e.target.closest("[data-sh]")?.dataset.sh;
     if(sh==="theme"){dark=!dark;curUrl=draw();return}
     if(sh==="save"){const a=document.createElement("a");a.href=curUrl;a.download=`收息佬-${d.name}-${d.code}.png`;a.click();return}
+    if(sh==="donate"){openDonateModal();return}
     if(e.target===w||e.target.dataset.x==="0")close();
   };
   document.addEventListener("keydown",kd);document.body.appendChild(w);ShouxiUI.enhance();
@@ -3872,7 +3880,7 @@ function renderSettings(){
     <div class="sx-donate-main">
       <div class="sx-donate-badge"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M2 21h4V9H2v12zm20-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L13.17 1 6.59 7.59C6.22 7.95 6 8.45 6 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg><span>微信赞赏</span></div>
       <h2>请作者喝杯咖啡</h2>
-      <p class="sx-donate-desc">收息佬坚持：易用无广告，数据不上传。如果帮到了你，欢迎请作者喝杯咖啡。</p>
+      <p class="sx-donate-desc">收息佬零广告、不卖课，域名与每日数据维护均由作者个人承担。如果帮你省过时间或少踩过坑，欢迎请作者喝杯咖啡。</p>
       <p class="sx-donate-meta">微信扫一扫 · “祝你股息年年涨”<span class="sx-donate-mobile-tip">（手机端可长按保存图片后在微信中识别）</span></p>
     </div>
   </div>

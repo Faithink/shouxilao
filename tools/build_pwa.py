@@ -19,13 +19,23 @@ shutil.copytree(ROOT / "web", out)
 sys.path.insert(0, str(ROOT))
 import app  # noqa: E402  只用它的拼音函数(搜索支持拼音缩写)
 
+def _trim_floats(v):
+    if isinstance(v, float):
+        return round(v, 4)
+    if isinstance(v, list):
+        return [_trim_floats(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _trim_floats(val) for k, val in v.items()}
+    return v
+
+
 d = ROOT / "data"
 pool = json.loads((d / "pool.json").read_text(encoding="utf-8"))
 for st in pool["stocks"]:
     st["py"], st["pyfull"] = app.pinyin_of(st["name"])
 data = out / "data"
 (data / "stocks").mkdir(parents=True)
-(data / "pool.json").write_text(json.dumps(pool, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+(data / "pool.json").write_text(json.dumps(_trim_floats(pool), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 for f in (d / "stocks").glob("*.json"):
     shutil.copy(f, data / "stocks" / f.name)
 ver = (ROOT / "VERSION").read_text().strip()

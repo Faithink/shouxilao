@@ -443,6 +443,7 @@ home_ld = json.dumps(
 seo_head = (
     f'<script src="./pwa.js"></script>\n'
     f'<link rel="canonical" href="{SITE_ORIGIN}/">\n'
+    f'<link rel="preload" href="./data/pool.json" as="fetch" crossorigin>\n'
     f'<meta property="og:url" content="{SITE_ORIGIN}/">\n'
     f'<script type="application/ld+json">{home_ld}</script>'
 )

@@ -4,7 +4,7 @@ self.addEventListener("message",e=>{if(e.data?.type==="SHOUXI_CACHE_VERSION"&&e.
 self.addEventListener("install",e=>{e.waitUntil((async()=>{
   const c=await caches.open(V);
   // Activate only after the complete application shell (including 2.0 resources) is available.
-  await c.addAll(["./","./index.html","./pwa.js","./ui.js","./ui.css","./manifest.webmanifest"].map(url=>new Request(new URL(url,self.location.href),{cache:"reload"})));
+  await c.addAll(["./","./index.html","./pwa.js","./ui.js","./ui.css","./logo.png","./manifest.webmanifest"].map(url=>new Request(new URL(url,self.location.href),{cache:"reload"})));
   await self.skipWaiting();
 })())});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith("shouxi-pwa-")&&k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

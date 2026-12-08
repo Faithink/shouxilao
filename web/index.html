@@ -4087,7 +4087,7 @@ async function load({keepHoldings=false,preferCache=false}={}){
   savePoolCache(fresh);
   applyPoolData(fresh);
 }
-load({preferCache:true}).then(async()=>{route(); if(state.detail) ensureProfiles(); else (window.requestIdleCallback||setTimeout)(ensureProfiles,600); autoCheckUpdate(); setInterval(()=>{autoCheckUpdate(true); autoRefreshStale()},30*60e3); if(!state.holdings.settings.guideHide&&!state.guideShown){state.guideShown=true; showGuide()} const s=await api("/api/status"); if(s.running)poll(); else autoRefreshStale()}).catch(error=>{
+load({preferCache:true}).then(async()=>{route(); if(state.detail) ensureProfiles(); else if(window.requestIdleCallback) requestIdleCallback(ensureProfiles,{timeout:600}); else setTimeout(ensureProfiles,600); autoCheckUpdate(); setInterval(()=>{autoCheckUpdate(true); autoRefreshStale()},30*60e3); if(!state.holdings.settings.guideHide&&!state.guideShown){state.guideShown=true; showGuide()} const s=await api("/api/status"); if(s.running)poll(); else autoRefreshStale()}).catch(error=>{
   if(savedHoldings){notice("更新状态暂时无法读取，请稍后重试。");return}
   $("#main").innerHTML=`<div class="card"><h2>数据暂时无法加载</h2><p id="load-error" role="alert"></p><div class="btnrow"><button class="btn primary" id="load-retry">重新加载</button>${window.SHOUXI_STATIC?'<button class="btn" id="load-raw">导出原始持仓</button>':""}</div><p class="note">原数据未被覆盖。请保留备份，检查文件或浏览器存储权限后重试。</p></div>`;
   $("#load-error").textContent=error.message==="backup"?"持仓数据格式不完整，请检查原文件或备份。":error.message;

@@ -1105,7 +1105,7 @@ function showGuide(startAt){
   const S=state.holdings.settings; let i=Number.isInteger(startAt)?startAt:0;
   const w=document.createElement("div"); w.className="mask"; w.id="guide";
   const flush=()=>{if(state.pendingUpd){const [a,b]=state.pendingUpd; state.pendingUpd=null; showUpd(a,b)}};
-  const close=async(done,going)=>{ if(done){S.guideHide=!!w.querySelector("#gk")?.checked; try{await saveHoldings()}catch(e){}} w.remove(); document.removeEventListener("keydown",kd); ShouxiUI.enhance(); if(!going) flush()};
+  const close=async(done,going)=>{ if(done){S.guideHide=!!w.querySelector("#gk")?.checked; if(S.guideHide)$("#guide-strip")?.remove(); try{await saveHoldings()}catch(e){}} w.remove(); document.removeEventListener("keydown",kd); ShouxiUI.enhance(); if(!going) flush()};
   const kd=e=>{if(e.key==="Escape"&&topDialog(w)){e.preventDefault();close(false)}};
   const back=()=>{document.getElementById("guideback")?.remove(); const b=document.createElement("button"); b.id="guideback"; b.className="btn primary"; b.textContent="← 回到使用指引"; b.onclick=()=>{b.remove(); showGuide(i)}; document.body.appendChild(b); setTimeout(()=>b.remove(),30000)};
   const draw=()=>{const g=GUIDE[i];
@@ -1182,8 +1182,10 @@ function renderPool(restoreFocus=""){
         <td class="vtd"><div class="sx-position-head"><span class="badge s-${s.status}">${lab(s)||"数据不足"}</span>${priceBar(s,false)}</div>${poolRiskSummary(s)}</td>
         <td class="sx-health-cell"><button type="button" class="sx-health" data-health="${s.code}" aria-haspopup="dialog" aria-label="${ShouxiUI.escape(s.name)}，公司体检：${Object.entries(lightsOf(s)||{}).map(([k,v])=>HN[k]+(LVT[v]||"数据不足")).join("，")||"不适用或数据不足"}"><span class="sx-health-caption">体检</span>${dotsOf(s)}</button></td>
         <td class="sx-reference"><span class="sx-reference-state">${refStateHtml}</span><span class="sx-reference-value"><span class="sx-reference-prefix">参考价</span>${z?`≤ <b>${px(z.buy)}</b><span class="sx-unit"> ${cu(s)}</span>`:"–"}</span></td></tr>`}).join("");
+  const guideStrip=!state.holdings.settings.guideHide?`<div class="sx-guide-strip" id="guide-strip"><span><b>初次使用收息佬？</b>30 秒看懂股息率、五项体检灯与买入参考价</span><div class="sx-guide-acts"><button type="button" class="btn sm primary" id="open-guide-btn">查看使用指引</button><button type="button" class="sx-guide-x" id="dismiss-guide-btn" aria-label="不再提示">✕</button></div></div>`:"";
   $("#main").innerHTML=`
   <div class="sx-pool-head"><h2>股票池</h2><div class="sx-pool-tools">${hasMk?`<div class="seg" id="mkseg" aria-label="股票市场">${[["a","A/B股","A/B股"],["hk","港股","港股"],["etf","ETF","ETF"],["","全部","全部"]].filter(([k])=>k==="a"||k===""||mkCnt(k)).map(([k,t,short])=>`<button type="button" data-mk="${k}" class="${mkSel===k?"on":""}" aria-label="${t}"><span class="sx-market-full">${t}</span><span class="sx-market-short">${short}</span><span class="mkn">${mkCnt(k)}</span></button>`).join("")}</div>`:""}<button type="button" class="sx-search-toggle" aria-label="搜索股票" aria-expanded="false" aria-controls="sx-pool-search">${ShouxiUI.icon("search")}</button></div><label class="sx-search" id="sx-pool-search">${ShouxiUI.icon("search")}<input id="fq" type="search" aria-label="搜索名称、代码或拼音" placeholder="名称 / 代码 / 拼音" autocomplete="off"><button type="button" class="sx-search-clear" aria-label="清空搜索">${ShouxiUI.icon("x")}</button><button type="button" class="sx-search-close" aria-label="清空并收起搜索">${ShouxiUI.icon("x")}</button></label></div>
+  ${guideStrip}
   <div class="sx-filter-card" data-pool-filter><div class="chips">
     <button class="chip focus ${st==="focus"?"on":""}" data-st="focus">${filterLabel("★ 自选",P.stocks.filter(mine).length)}</button>
     <button class="chip focus ${st==="pick"?"on":""}" data-st="pick" title="按客观规则筛入：价格偏低或低位、分红和盈利体检数据齐全、质量项无红灯、区间可信（仅作观察，非推荐）">${filterLabel("观察",P.stocks.filter(isFocus).length)}</button>
@@ -1223,6 +1225,8 @@ function renderPool(restoreFocus=""){
     tr.onpointerdown=()=>prefetchStock(c);
     tr.onclick=e=>{const f=e.target.closest("button.fav"),risk=e.target.closest("[data-risk]"),health=e.target.closest("[data-health]"); if(f){toggleFav(f.dataset.fav);return} if(risk){togglePoolRisk(risk);return} if(health){openDetail(c);return} openDetail(c)};
   });
+  if($("#open-guide-btn"))$("#open-guide-btn").onclick=()=>showGuide();
+  if($("#dismiss-guide-btn"))$("#dismiss-guide-btn").onclick=async()=>{state.holdings.settings.guideHide=true;$("#guide-strip")?.remove();try{await saveHoldings()}catch(e){}};
   $(".sx-sort-direction").onclick=()=>{state.sort.dir*=-1;renderPool(".sx-sort-direction")};
   // 只刷新表格，不重建输入框，避免打断中文输入法
   const syncSearch=()=>{
@@ -1648,7 +1652,7 @@ function renderDetail(d){
   $("#ovclear").onclick=()=>setOv(null);
   $("#stock-card-btn").onclick=()=>openStockShareCard(d);
   $("#favbtn").onclick=()=>{setFav(d.code,!favSet().has(d.code)); renderDetail(d)};
-  $("#addpos").onclick=()=>{state.prefill=d.code;state.entryIntent=true;goto("#/hold")};
+  $("#addpos").onclick=()=>{state.prefill=d.code;state.prefillDir="buy";state.entryDraft=null;state.entryIntent=true;goto("#/hold")};
   document.querySelectorAll(".sx-eh-row[data-eh-code]").forEach(row=>row.onclick=e=>{state.pendingDetailFrom={type:"drill",code:d.code,name:d.name,to:row.dataset.ehCode};if(e.target.closest("a"))return;openDetail(row.dataset.ehCode)});
   document.querySelectorAll(".sx-ah-switch[data-ah-code]").forEach(a=>a.onclick=()=>{state.pendingDetailFrom={type:"sibling",to:a.dataset.ahCode}});
   if($("#rmstk"))$("#rmstk").onclick=async()=>{
@@ -2419,11 +2423,26 @@ async function renderHold(){
   };
   if(entryDraft){lc.value=entryDraft.code;lcq.value=entryDraft.query;rowsEl.querySelectorAll(".lotrow:not(.lothead)").forEach(r=>r.remove());entryDraft.rows.forEach(v=>{addRow(false,v.kind);const r=rowsEl.lastElementChild;r.querySelector(".rd").value=v.date;r.querySelector(".rp").value=v.price;r.querySelector(".rs").value=v.shares});if(!entryDraft.rows.length)addRow(false)}
   rowsEl.addEventListener("input",updateEntry);rowsEl.addEventListener("change",updateEntry);rowsEl.addEventListener("click",()=>queueMicrotask(updateEntry));
-  $("#addrow").onclick=()=>{addRow(true);updateEntry()};
+  $("#addrow").onclick=()=>{const lastDir=rowsEl.querySelector(".lotrow:not(.lothead):last-child .rk")?.value||"buy";addRow(true,lastDir);updateEntry()};
   updateEntry();
   $("#hold-import")&&($("#hold-import").onclick=()=>pickBackup(()=>renderHold()));
   if($("#hold-first"))$("#hold-first").onclick=()=>$("#entry-jump").click();
-  document.querySelectorAll("[data-sell]").forEach(b=>b.onclick=()=>{state.prefillDir="sell"; state.prefill=b.dataset.sell; renderHold().then(()=>$("#entry").scrollIntoView({behavior:"smooth",block:"center"}))});
+  const jumpEntryFor=(code,dir="buy")=>{
+    const stock=P.find(s=>s.code===code)||det[code];
+    state.prefill=stock?stock.code:code;
+    state.prefillDir=dir;
+    if(stock){lc.value=stock.code;lcq.value=stock.name+" "+stock.code}
+    closeSuggestions();
+    rowsEl.querySelectorAll(".lotrow:not(.lothead)").forEach(r=>r.remove());
+    addRow(false,dir);
+    updateEntry();
+    const entry=$("#entry");
+    entry.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"center"});
+    const rp=rowsEl.querySelector(".lotrow:not(.lothead) .rp");
+    if(rp) rp.focus({preventScroll:true});
+  };
+  document.querySelectorAll("[data-buy]").forEach(b=>b.onclick=()=>jumpEntryFor(b.dataset.buy,"buy"));
+  document.querySelectorAll("[data-sell]").forEach(b=>b.onclick=()=>jumpEntryFor(b.dataset.sell,"sell"));
   bindDivRecords(H,dividends,det,fxs,t0);
   document.querySelectorAll("[data-editsell]").forEach(b=>b.onclick=()=>editSale(b.dataset.editsell,stockName));
   document.querySelectorAll("[data-delsell]").forEach(b=>b.onclick=async()=>{if(!(await askConfirm("删除这条卖出记录？删除后对应的股数会回到持仓里。","删除")))return;H.sells=H.sells.filter(x=>x.id!==b.dataset.delsell);await saveHoldings();if(state.tab==="hold")renderHold()});
@@ -3000,7 +3019,7 @@ function posCardHK(g,cap=0){
   return `<div class="sx-hb-card">
     <div class="sx-hb-top">
       <div class="sx-hb-meta-id"><span>${d.code} · ${d.industry}</span>${stagHtml(d.industry)}${weight?`<span class="sx-hb-wt">占总资产 <b>${weight}</b></span>`:""}</div>
-      <div class="sx-hb-acts"><button class="btn sm" data-sell="${d.code}">卖出</button><button class="btn sm" data-open="${d.code}">详情 ›</button></div>
+      <div class="sx-hb-acts"><button class="btn sm" data-buy="${d.code}">买入</button><button class="btn sm" data-sell="${d.code}">卖出</button><button class="btn sm" data-open="${d.code}">详情 ›</button></div>
     </div>
     <div class="sx-hb-grid sx-hb-grid-2">
       <div class="sx-hb-kv"><span class="k">摊薄成本价</span><b class="v">${dilCost<=0?"已回本":num(dilAvg,3)+" HK$"}</b><span class="sub">原始息率 ${pct(yoc)}</span></div>
@@ -3033,7 +3052,7 @@ function posCard(g,cap=0){
   return `<div class="sx-hb-card">
     <div class="sx-hb-top">
       <div class="sx-hb-meta-id"><span>${d.code} · ${d.industry}</span>${stagHtml(d.industry)}${weight?`<span class="sx-hb-wt">占总资产 <b>${weight}</b></span>`:""}</div>
-      <div class="sx-hb-acts"><button class="btn sm" data-sell="${d.code}">卖出</button><button class="btn sm" data-open="${d.code}">详情 ›</button></div>
+      <div class="sx-hb-acts"><button class="btn sm" data-buy="${d.code}">买入</button><button class="btn sm" data-sell="${d.code}">卖出</button><button class="btn sm" data-open="${d.code}">详情 ›</button></div>
     </div>
     <div class="sx-hb-grid">
       <div class="sx-hb-kv"><span class="k">摊薄成本价</span><b class="v">${dilCost<=0?"已回本":num(dilAvg,3)+" 元"}</b><span class="sub">原始息率 ${pct(yoc)}</span></div>
@@ -4108,7 +4127,7 @@ async function load({keepHoldings=false,preferCache=false}={}){
   savePoolCache(fresh);
   applyPoolData(fresh);
 }
-load({preferCache:true}).then(async()=>{route(); if(state.detail) ensureProfiles(); else if(window.requestIdleCallback) requestIdleCallback(ensureProfiles,{timeout:600}); else setTimeout(ensureProfiles,600); autoCheckUpdate(); setInterval(()=>{autoCheckUpdate(true); autoRefreshStale()},30*60e3); if(!state.holdings.settings.guideHide&&!state.guideShown){state.guideShown=true; showGuide()} if(!window.SHOUXI_STATIC){try{const s=await api("/api/status"); if(s.running)poll(); else autoRefreshStale()}catch(e){}}}).catch(error=>{
+load({preferCache:true}).then(async()=>{route(); if(state.detail) ensureProfiles(); else if(window.requestIdleCallback) requestIdleCallback(ensureProfiles,{timeout:600}); else setTimeout(ensureProfiles,600); autoCheckUpdate(); setInterval(()=>{autoCheckUpdate(true); autoRefreshStale()},30*60e3); if(!window.SHOUXI_STATIC){try{const s=await api("/api/status"); if(s.running)poll(); else autoRefreshStale()}catch(e){}}}).catch(error=>{
   if(savedHoldings){notice("更新状态暂时无法读取，请稍后重试。");return}
   $("#main").innerHTML=`<div class="card"><h2>数据暂时无法加载</h2><p id="load-error" role="alert"></p><div class="btnrow"><button class="btn primary" id="load-retry">重新加载</button>${window.SHOUXI_STATIC?'<button class="btn" id="load-raw">导出原始持仓</button>':""}</div><p class="note">原数据未被覆盖。请保留备份，检查文件或浏览器存储权限后重试。</p></div>`;
   $("#load-error").textContent=error.message==="backup"?"持仓数据格式不完整，请检查原文件或备份。":error.message;

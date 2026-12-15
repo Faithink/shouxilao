@@ -387,11 +387,19 @@ def compute(code, name, industry, today, min_date=None):
         base_year = None
         base = []
         for d in px_dates:
-            if first_ex is None or d < first_ex + timedelta(days=365):
+            evs_upto = [(ex, c) for ex, c in events if ex <= d]
+            if first_ex is None or (d < first_ex + timedelta(days=365) and len(evs_upto) < 12):
                 base.append(None)
             else:
                 lo = d - timedelta(days=365)
-                s_ = sum(c for ex, c in events if lo < ex <= d)
+                win = [(ex, c) for ex, c in evs_upto if ex > lo]
+                if is_etf and len(win) > 1:
+                    # 防止跨年边界 364 天把两年同月分红（如去年12月+今年12月）叠进同一个 365 天窗口
+                    if len(win) > 12:
+                        win = win[-12:]
+                    while len(win) > 1 and win[0][0].month == win[-1][0].month and win[0][0].year < win[-1][0].year:
+                        win = win[1:]
+                s_ = sum(c for _, c in win)
                 base.append(s_ if s_ > 0 else None)
         base3 = base
     else:

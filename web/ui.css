@@ -5776,3 +5776,59 @@ table.pool tbody tr.row {
   content-visibility: auto;
   contain-intrinsic-size: auto 64px;
 }
+/* 非阻塞首访使用指引悬浮条（底部居中悬浮，零布局偏移避免移动端 CLS） */
+.sx-guide-strip {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: max-content;
+  max-width: min(640px, calc(100vw - 24px));
+  padding: 10px 12px 10px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--card) 92%, var(--accent-soft));
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line-strong));
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: saturate(1.5) blur(16px);
+  -webkit-backdrop-filter: saturate(1.5) blur(16px);
+  font-size: 13px;
+  color: var(--ink);
+}
+.sx-guide-strip span {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.45;
+}
+.sx-guide-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.sx-guide-x {
+  border: 0;
+  background: none;
+  color: var(--mute);
+  font-size: 15px;
+  padding: 4px 6px;
+  cursor: pointer;
+  line-height: 1;
+}
+.sx-guide-x:hover {
+  color: var(--ink);
+}
+@media (max-width: 620px) {
+  .sx-guide-strip {
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    width: calc(100vw - 24px);
+    max-width: 440px;
+    gap: 10px;
+    padding: 10px 10px 10px 14px;
+    font-size: 12.5px;
+  }
+}

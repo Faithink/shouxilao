@@ -27,7 +27,7 @@
 :root{
   color-scheme:light;--tl-g:#22c55e;--tl-y:#fbbf24;--tl-r:#ef4444;
   --bg:#f4f2ed;--card:#ffffff;--ink:#1f2430;--mute:#7e8493;--line:#ece9e2;--accent:#9a7229;--accent-ink:#fff;--seg:#ebe8df;--bad:#cf5a4f;--serif:Georgia,"Noto Serif SC","Source Han Serif SC","Songti SC",STSong,serif;
-  --heavy:#0b6b4f;--heavy-bg:#d7f3e7;--buy:#168a3c;--buy-bg:#e1f5e7;--hold:#8a6a00;--hold-bg:#fbf0cc;
+  --heavy:#0b6b4f;--heavy-bg:#d7f3e7;--buy:#127633;--buy-bg:#e1f5e7;--hold:#8a6a00;--hold-bg:#fbf0cc;
   --high:#b25000;--high-bg:#fde5cd;--profit:#b42318;--profit-bg:#fde0dc;--none-bg:#f6f4ef;
   --c1:#cfae6f;--c2:#6f8fc4;--c3:#8b7fb8;--zb0:#17c28a;--zb1:#6fd46b;--zb2:#f7cf45;--zb3:#fb923c;--zb4:#f0524f;--st-def:#4f86e3;--st-fin:#9a80e6;--st-gro:#3fae80;--st-cyc:#f08c4a;--shadow:0 1px 2px rgba(31,36,48,.05),0 2px 8px rgba(31,36,48,.04);--shadow-lg:0 12px 32px rgba(16,24,40,.16);
   --hdr:rgba(244,242,237,.88);
@@ -645,11 +645,11 @@ button.btn.primary{background:linear-gradient(180deg,color-mix(in srgb,var(--acc
 .contact{text-align:left}.contact li>span{text-align:left}.contact li .cpy{margin-left:auto}@media(max-width:560px){.contact li{flex-wrap:nowrap}.contact em{display:none}.about .abt .note,.about .chlog{text-align:left}}
 </style>
 <link rel="stylesheet" href="/ui.css">
-<script src="/ui.js"></script>
+<script src="/ui.js" defer></script>
 </head>
 <body>
 <header>
-  <a class="brand" href="#/" id="home" title="回到首页"><img class="lgl" src="/logo-sm.png" srcset="/logo-sm.png 1x, /logo-sm@2x.png 2x, /logo-sm@3x.png 3x" alt="收息佬"><img class="lgd" src="/logo-sm-dark.png" srcset="/logo-sm-dark.png 1x, /logo-sm-dark@2x.png 2x, /logo-sm-dark@3x.png 3x" alt=""><span><b>收息佬</b><small>股息攒得好，退休晚不了</small></span></a>
+  <a class="brand" href="#/" id="home" title="回到首页"><img class="lgl" src="/logo-sm.png" srcset="/logo-sm.png 1x, /logo-sm@2x.png 2x, /logo-sm@3x.png 3x" alt=""><img class="lgd" src="/logo-sm-dark.png" srcset="/logo-sm-dark.png 1x, /logo-sm-dark@2x.png 2x, /logo-sm-dark@3x.png 3x" alt=""><span><b>收息佬</b><small>股息攒得好，退休晚不了</small></span></a>
   <nav>
     <button data-tab="pool" class="on">股票池</button>
     <button data-tab="hold">持仓</button>
@@ -1161,9 +1161,10 @@ function renderPool(restoreFocus=""){
   const dg=digest(), posBy=new Map(dg.pos.map(x=>[x.s.code,x.n])), capBy=dg.capped||new Map(), watchSet=new Set(dg.watch.map(x=>x.code));
   const inGroup=s=>st==="focus"?mine(s):st==="pick"?isFocus(s):(!grp||grp.sts.includes(s.status));
   const q_=()=>state.f.q.trim();
+  const IND_ALIAS={"钢铁":["600019","600282","000708","002318","600295"],"燃气":["00384","00135","603706","002911","02688"],"高速":["600377","600012","001965","000429","600350","601107","00177","200429"],"港口":["601000","601298","00144","001872","601018","600018","201872"]};
   const calc=()=>{
     const ql=q_().toLowerCase();
-    const r=(ql?state.pool.stocks:P.stocks).filter(s=>(!ql||s.name.toLowerCase().includes(ql)||s.code.includes(ql)||(s.py||"").includes(ql)||(s.pyfull||"").includes(ql))&&(ql||((!ind||grpOf(s.industry)===ind)&&inGroup(s))));
+    const r=(ql?state.pool.stocks:P.stocks).filter(s=>(!ql||s.name.toLowerCase().includes(ql)||s.code.includes(ql)||(s.py||"").includes(ql)||(s.pyfull||"").includes(ql)||(s.industry||"").toLowerCase().includes(ql)||grpOf(s.industry).toLowerCase().includes(ql)||Boolean(IND_ALIAS[ql]&&IND_ALIAS[ql].includes(s.code)))&&(ql||((!ind||grpOf(s.industry)===ind)&&inGroup(s))));
     const {key,dir}=state.sort;
     r.sort((a,b)=>{const x=val(a,key),y=val(b,key),missing=v=>v==null||(typeof v==="number"&&!Number.isFinite(v)),xm=missing(x),ym=missing(y);if(xm&&ym)return 0;if(xm)return 1;if(ym)return -1;return (typeof x==="string"?x.localeCompare(y,"zh"):x-y)*dir});
     if(!ql&&st==="focus"&&key==="verdict") r.sort((a,b)=>held.has(b.code)-held.has(a.code)); // 重点关注里：你关注的/持仓排在前面（稳定排序，其余顺序不变）
@@ -1178,13 +1179,13 @@ function renderPool(restoreFocus=""){
   const rowsHtml=rows=>!rows.length?`<tr><td colspan="7" class="empty">${emptyMsg()}<div style="margin-top:12px"><button type="button" class="btn" data-pool-reset>${q_()?"清空搜索":"重置筛选"}</button></div></td></tr>`:rows.map(s=>{const z=s.zones,gap=z?(s.price/z.buy-1)*100:0,on=fav.has(s.code),refStateHtml=z?(gap>0?`还需跌 ${dropLabel(100-z.buy/s.price*100)}`:`<span class="sx-reference-badge">${s.price<z.buy?"已低于参考价":"已达参考价"}</span>`):"数据不足";return `<tr class="row${on?" favrow":""}" data-code="${s.code}">
         <td class="favtd"><button class="fav${on?" on":""}" data-fav="${s.code}" title="${on?"取消关注":"加入我的关注"}" aria-label="${on?"取消关注":"加入我的关注"}">${on?"★":"☆"}</button></td>
         <td class="l${posBy.has(s.code)||watchSet.has(s.code)?" hasn":""}"><div class="sx-stock-title"><button class="fav mfav${on?" on":""}" data-fav="${s.code}" aria-label="${on?"取消关注":"加入我的关注"}">${on?"★":"☆"}</button><button type="button" class="sx-name"><span class="sx-marquee-inner">${ShouxiUI.escape(s.name)}</span></button>${held.has(s.code)||posBy.has(s.code)||capBy.has(s.code)||isFocus(s)?`<span class="sx-stock-signals">${held.has(s.code)?'<span class="badge held">已持仓</span>':""}${posBy.has(s.code)?`<span class="ntag ${posBy.get(s.code)[1]}">${posBy.get(s.code)[0]}</span>`:capBy.has(s.code)?`<span class="ntag cap" title="当前仓位 ${capBy.get(s.code).wPct.toFixed(1)}% 已达 ${capBy.get(s.code).capPct}% 单股上限，按纪律暂停加仓">已超上限</span>`:""}${isFocus(s)?'<span class="pick" title="已进入观察区：价格偏低或低位，体检质量项无红灯且数据齐全（仅作观察，非推荐）">观察</span>':""}</span>`:""}</div><div class="sub sx-stock-meta"><span>${s.code} · ${ShouxiUI.escape(s.industry)}${s.market&&s.market!=="a"?` · ${mkt(s)}`:""}</span>${staleOf(s)?`<span class="stale" title="行情停留在 ${s.date}">报价 ${s.date.slice(5)}</span>`:""}</div></td>
-        <td class="sx-price"><span class="sx-mobile-label">${refStateHtml}</span><span class="sx-current-value">${px(s.price)}<span class="sx-unit"> ${cu(s)}</span></span></td><td class="sx-yield"><span class="sx-mobile-label">股息率</span><b>${pct(s.yield)}</b></td>
+        <td class="sx-price"><span class="sx-mobile-label">${refStateHtml}</span><span class="sx-current-value">${px(s.price)}<span class="sx-unit"> ${cu(s)}</span></span></td><td class="sx-yield"><span class="sx-mobile-label">${s.normalized?"3年均息率":"股息率"}</span><b>${pct(s.yield)}</b>${s.normalized?'<span class="sx-avg-tag" title="周期股按近 3 年完整财年分红均值计算，避免景气高点或特别息虚高">3年均</span>':""}</td>
         <td class="vtd"><div class="sx-position-head"><span class="badge s-${s.status}">${lab(s)||"数据不足"}</span>${priceBar(s,false)}</div>${poolRiskSummary(s)}</td>
         <td class="sx-health-cell"><button type="button" class="sx-health" data-health="${s.code}" aria-haspopup="dialog" aria-label="${ShouxiUI.escape(s.name)}，公司体检：${Object.entries(lightsOf(s)||{}).map(([k,v])=>HN[k]+(LVT[v]||"数据不足")).join("，")||"不适用或数据不足"}"><span class="sx-health-caption">体检</span>${dotsOf(s)}</button></td>
         <td class="sx-reference"><span class="sx-reference-state">${refStateHtml}</span><span class="sx-reference-value"><span class="sx-reference-prefix">参考价</span>${z?`≤ <b>${px(z.buy)}</b><span class="sx-unit"> ${cu(s)}</span>`:"–"}</span></td></tr>`}).join("");
   const guideStrip=!state.holdings.settings.guideHide?`<div class="sx-guide-strip" id="guide-strip"><span><b>初次使用收息佬？</b>30 秒看懂股息率、五项体检灯与买入参考价</span><div class="sx-guide-acts"><button type="button" class="btn sm primary" id="open-guide-btn">查看使用指引</button><button type="button" class="sx-guide-x" id="dismiss-guide-btn" aria-label="不再提示">✕</button></div></div>`:"";
   $("#main").innerHTML=`
-  <div class="sx-pool-head"><h2>股票池</h2><div class="sx-pool-tools">${hasMk?`<div class="seg" id="mkseg" aria-label="股票市场">${[["a","A/B股","A/B股"],["hk","港股","港股"],["etf","ETF","ETF"],["","全部","全部"]].filter(([k])=>k==="a"||k===""||mkCnt(k)).map(([k,t,short])=>`<button type="button" data-mk="${k}" class="${mkSel===k?"on":""}" aria-label="${t}"><span class="sx-market-full">${t}</span><span class="sx-market-short">${short}</span><span class="mkn">${mkCnt(k)}</span></button>`).join("")}</div>`:""}<button type="button" class="sx-search-toggle" aria-label="搜索股票" aria-expanded="false" aria-controls="sx-pool-search">${ShouxiUI.icon("search")}</button></div><label class="sx-search" id="sx-pool-search">${ShouxiUI.icon("search")}<input id="fq" type="search" aria-label="搜索名称、代码或拼音" placeholder="名称 / 代码 / 拼音" autocomplete="off"><button type="button" class="sx-search-clear" aria-label="清空搜索">${ShouxiUI.icon("x")}</button><button type="button" class="sx-search-close" aria-label="清空并收起搜索">${ShouxiUI.icon("x")}</button></label></div>
+  <div class="sx-pool-head"><h2>股票池</h2><div class="sx-pool-tools">${hasMk?`<div class="seg" id="mkseg" aria-label="股票市场">${[["a","A/B股","A/B股"],["hk","港股","港股"],["etf","ETF","ETF"],["","全部","全部"]].filter(([k])=>k==="a"||k===""||mkCnt(k)).map(([k,t,short])=>`<button type="button" data-mk="${k}" class="${mkSel===k?"on":""}" aria-label="${t}"><span class="sx-market-full">${t}</span><span class="sx-market-short">${short}</span><span class="mkn">${mkCnt(k)}</span></button>`).join("")}</div>`:""}<button type="button" class="sx-search-toggle" aria-label="搜索股票" aria-expanded="false" aria-controls="sx-pool-search">${ShouxiUI.icon("search")}</button></div><label class="sx-search" id="sx-pool-search">${ShouxiUI.icon("search")}<input id="fq" type="search" aria-label="搜索名称、代码或拼音" placeholder="名称 / 代码 / 拼音 / 行业" autocomplete="off"><button type="button" class="sx-search-clear" aria-label="清空搜索">${ShouxiUI.icon("x")}</button><button type="button" class="sx-search-close" aria-label="清空并收起搜索">${ShouxiUI.icon("x")}</button></label></div>
   ${guideStrip}
   <div class="sx-filter-card" data-pool-filter><div class="chips">
     <button class="chip focus ${st==="focus"?"on":""}" data-st="focus">${filterLabel("★ 自选",P.stocks.filter(mine).length)}</button>
@@ -1300,7 +1301,7 @@ function miniLine(ser,med,color){
 const gauge=(label,pc)=>pc==null?`<div class="gauge"><div class="gl">${label}：历史分位不可用</div></div>`:`<div class="gauge"><div class="gl">${label} · 高于自身近5年 <b>${Math.round(pc*100)}%</b> 的时间</div><div class="gbar"><i style="left:${Math.max(1,Math.min(99,pc*100))}%"></i></div><div class="gs"><span>便宜</span><span>贵</span></div></div>`;
 
 /* ---------- A+H / A+B 对照:同一家公司在两地的价格、股息率 ---------- */
-const AH=[["601088","01088"],["600941","00941"],["601398","01398"],["601939","00939"],["600036","03968"],["601318","02318"],["601601","02601"],["601898","01898"],["601728","00728"],["600028","00386"],["601857","00857"],["600938","00883"],["601899","02899"],["601288","01288"],["601988","03988"],["601328","03328"],["601919","01919"],["600011","00902"],["600690","06690"],["600660","03606"],["600377","00177"],["601390","00390"]];
+const AH=[["601088","01088"],["600941","00941"],["601398","01398"],["601939","00939"],["600036","03968"],["601318","02318"],["601601","02601"],["601898","01898"],["601728","00728"],["600028","00386"],["601857","00857"],["600938","00883"],["601899","02899"],["601288","01288"],["601988","03988"],["601328","03328"],["601919","01919"],["600011","00902"],["600690","06690"],["600660","03606"],["600377","00177"],["601390","00390"],["601998","00998"],["601658","01658"],["601077","03618"],["000157","01157"]];
 const AB=[["000429","200429"],["600612","900905"],["000596","200596"]];
 function ahCard(d){
   const P=state.pool.stocks;
@@ -1534,9 +1535,10 @@ function renderDetail(d){
     </div>
     <div class="sx-detail-trio">
       <div class="kpi is-primary">
-        <div class="k">股息率</div>
+        <div class="k">股息率 ${infoBtn("股息率计算口径","一般 A 股取上一完整财年每股分红 ÷ 现价；煤炭、油气、航运、有色金属、建材、建筑等周期股，主股息率与买入参考价取近 3 个完整财年分红均值，避免景气高点或一次性特别分红造成虚高；B 股、港股（非 12 月财年）、ETF 取近 365 天已除息分红合计。多数券商 App 展示的是近 12 个月已除息 TTM，如与本口径存在差异，卡片下方会同步列出近 12 月 TTM 供对照。")}</div>
         <div class="v">${pct(d.yield)}</div>
         <div class="sub">${d.normalized?`近3年均 ${num(d.ttm_dps)}${cu(d)}`:(d.base_year?`${d.base_year}年 ${num(d.ttm_dps,d.market==="hk"?3:2)}${cu(d)}`:`近12月 ${num(d.ttm_dps,3)}${cu(d)}`)}</div>
+        ${(()=>{if(d.industry==="ETF"||!d.records||!d.price)return "";const ttm12=(d.records||[]).filter(r=>r.ex&&r.cash10>0&&r.ex<=d.date&&dayDiff(r.ex,d.date)<365).reduce((a,r)=>a+r.cash10/10,0);if(!(ttm12>0))return "";const diff=d.ttm_dps>0?Math.abs(ttm12/d.ttm_dps-1):1;if(!d.normalized&&diff<0.05)return "";return `<div class="sub sx-ttm-ref" title="近 365 天内已除息分红合计 ÷ 现价（与多数券商 App 的股息率 TTM 口径一致）">近12月TTM ${pct(ttm12/d.price)}（${num(ttm12,d.market==="hk"||d.price<5?3:2)}${cu(d)}）</div>`})()}
       </div>
       <div class="kpi">
         <div class="k">现价</div>
@@ -4127,13 +4129,14 @@ async function load({keepHoldings=false,preferCache=false}={}){
   savePoolCache(fresh);
   applyPoolData(fresh);
 }
-load({preferCache:true}).then(async()=>{route(); if(state.detail) ensureProfiles(); else if(window.requestIdleCallback) requestIdleCallback(ensureProfiles,{timeout:600}); else setTimeout(ensureProfiles,600); autoCheckUpdate(); setInterval(()=>{autoCheckUpdate(true); autoRefreshStale()},30*60e3); if(!window.SHOUXI_STATIC){try{const s=await api("/api/status"); if(s.running)poll(); else autoRefreshStale()}catch(e){}}}).catch(error=>{
+const bootApp=()=>load({preferCache:true}).then(async()=>{route(); if(state.detail) ensureProfiles(); else if(window.requestIdleCallback) requestIdleCallback(ensureProfiles,{timeout:600}); else setTimeout(ensureProfiles,600); autoCheckUpdate(); setInterval(()=>{autoCheckUpdate(true); autoRefreshStale()},30*60e3); if(!window.SHOUXI_STATIC){try{const s=await api("/api/status"); if(s.running)poll(); else autoRefreshStale()}catch(e){}}}).catch(error=>{
   if(savedHoldings){notice("更新状态暂时无法读取，请稍后重试。");return}
   $("#main").innerHTML=`<div class="card"><h2>数据暂时无法加载</h2><p id="load-error" role="alert"></p><div class="btnrow"><button class="btn primary" id="load-retry">重新加载</button>${window.SHOUXI_STATIC?'<button class="btn" id="load-raw">导出原始持仓</button>':""}</div><p class="note">原数据未被覆盖。请保留备份，检查文件或浏览器存储权限后重试。</p></div>`;
   $("#load-error").textContent=error.message==="backup"?"持仓数据格式不完整，请检查原文件或备份。":error.message;
   $("#load-retry").onclick=()=>location.reload();
   if($("#load-raw"))$("#load-raw").onclick=()=>{try{const raw=localStorage.getItem("shouxi-holdings");if(raw===null)return notice("此浏览器没有保存持仓数据");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([raw],{type:"application/json"}));a.download=`收息佬原始持仓-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}catch(e){notice("浏览器无法读取原数据，请检查存储权限后重试。")}};
 });
+if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",bootApp,{once:true}); else bootApp();
 </script>
 </body>
 </html>

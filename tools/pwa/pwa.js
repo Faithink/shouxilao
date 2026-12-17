@@ -98,7 +98,8 @@
       const b=document.createElement("div"); b.className="a2bar";
       b.innerHTML=`<span>${inApp?"请先在浏览器中打开，再":"建议"}<b>添加到主屏幕</b>，像 App 一样用，数据也更稳</span><button class="go" type="button">怎么添加</button><button class="x" type="button" aria-label="不再提示">✕</button>`;
       b.querySelector(".go").onclick=show;
-      b.querySelector(".x").onclick=()=>{try{localStorage.setItem(KEY,"1")}catch(e){} b.remove()};
+      b.querySelector(".x").onclick=()=>{try{localStorage.setItem(KEY,"1")}catch(e){} document.body.classList.remove("has-a2bar"); b.remove()};
+      document.body.classList.add("has-a2bar");
       document.body.prepend(b);
     });
   })();

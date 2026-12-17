@@ -190,6 +190,10 @@ def list_backups():
     return out
 
 
+_POOL_LOCK = threading.Lock()
+_POOL_CACHE = {"sig": None, "raw": None, "gz": None}
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "Shouxi"
@@ -214,6 +218,36 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache")
         for k, v in (headers or {}).items():
             self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _send_pool(self):
+        p = DATA / "pool.json"
+        try:
+            st = p.stat()
+            sig = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            sig = None
+        with _POOL_LOCK:
+            if sig is not None and _POOL_CACHE["sig"] == sig and _POOL_CACHE["raw"] is not None:
+                raw, gz_body = _POOL_CACHE["raw"], _POOL_CACHE["gz"]
+            else:
+                d = read_json(p, {"updated": None, "stocks": []})
+                for s in d["stocks"]:
+                    s["py"], s["pyfull"] = pinyin_of(s["name"])
+                raw = json.dumps(d, ensure_ascii=False).encode("utf-8")
+                gz_body = gzip.compress(raw, 5) if len(raw) > 1024 else None
+                _POOL_CACHE.update(sig=sig, raw=raw, gz=gz_body)
+        use_gz = gz_body is not None and "gzip" in (self.headers.get("Accept-Encoding") or "")
+        body = gz_body if use_gz else raw
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        if use_gz:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
@@ -283,10 +317,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(302, b"", headers={"Location": "/"})
             return self._send(200, LOGIN_HTML.replace("__ERR__", "").encode(), "text/html; charset=utf-8")
         if path == "/api/pool":
-            d = read_json(DATA / "pool.json", {"updated": None, "stocks": []})
-            for st in d["stocks"]:
-                st["py"], st["pyfull"] = pinyin_of(st["name"])
-            return self._json(d)
+            return self._send_pool()
         if path.startswith("/api/stock/"):
             code = path.rsplit("/", 1)[-1]
             if not (code.isascii() and code.isdigit()):

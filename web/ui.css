@@ -609,7 +609,7 @@ header nav button svg { width: 18px; height: 18px; flex: none; opacity: 0.9; }
 }
 #mkseg button:hover:not(.on) { color: var(--ink); }
 #mkseg button.on { color: var(--accent-ink); font-weight: 650; }
-#mkseg .mkn { margin: 0; font-size: 11px; font-weight: 500; opacity: 0.8; color: inherit; font-variant-numeric: tabular-nums; }
+#mkseg .mkn { margin: 0; font-size: 11px; font-weight: 500; opacity: 1; color: inherit; font-variant-numeric: tabular-nums; }
 .sx-market-short { display: none; }
 
 .sx-search {
@@ -730,7 +730,7 @@ header nav button svg { width: 18px; height: 18px; flex: none; opacity: 0.9; }
 }
 #main .sx-filter-card button.chip:hover:not(.on) { color: var(--ink); }
 #main .sx-filter-card button.chip.on { color: var(--accent-ink); background: transparent; font-weight: 650; }
-.sx-filter-count { color: inherit; opacity: 0.78; font-size: 11.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.sx-filter-count { color: inherit; opacity: 1; font-size: 11.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
 #main .sx-filter-card button.chip.on .sx-filter-count { opacity: 0.92; }
 html body .sx-filter-card #indstrip button.chip { font-size: 12.5px; }
 
@@ -2055,7 +2055,7 @@ dialog::backdrop { background: var(--sx-scrim); backdrop-filter: blur(6px); }
 @media (max-width: 620px) {
   html { scroll-padding-top: 72px; }
   main { padding: 14px 12px 14px; }
-  body > header { gap: 8px; min-height: 50px; padding: max(8px, env(safe-area-inset-top)) 14px 8px; flex-wrap: nowrap; }
+  body > header { gap: 8px; min-height: 54px; padding: max(8px, env(safe-area-inset-top)) 14px 8px; flex-wrap: nowrap; }
   header nav { display: none; }
   .brand { gap: 8px; }
   .brand img { width: 32px; height: 32px; border-radius: 9px; }
@@ -2726,7 +2726,7 @@ dialog::backdrop { background: var(--sx-scrim); backdrop-filter: blur(6px); }
     margin: 0;
     min-height: 0;
     font-size: 10px;
-    opacity: 0.72;
+    opacity: 1;
     line-height: 1.2;
   }
   table.pool tr.row td.sx-yield b { font-size: 22px; font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; color: var(--accent); }
@@ -5771,11 +5771,6 @@ table.pool.is-etf-view td.sx-health-cell {
   margin-left: 0;
   white-space: nowrap;
 }
-/* 跳过视口外股票行的首屏布局计算，显著降低移动端 TBT */
-table.pool tbody tr.row {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 64px;
-}
 /* 非阻塞首访使用指引悬浮条（底部居中悬浮，零布局偏移避免移动端 CLS） */
 .sx-guide-strip {
   position: fixed;
@@ -5822,7 +5817,26 @@ table.pool tbody tr.row {
 .sx-guide-x:hover {
   color: var(--ink);
 }
+.sx-avg-tag {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--mute);
+}
+.sx-ttm-ref {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--mute);
+}
 @media (max-width: 620px) {
+  .sx-avg-tag {
+    display: none;
+  }
+  body.has-a2bar .sx-guide-strip {
+    display: none;
+  }
   .sx-guide-strip {
     bottom: calc(82px + env(safe-area-inset-bottom));
     width: calc(100vw - 24px);
